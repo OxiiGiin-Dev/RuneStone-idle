@@ -1619,6 +1619,26 @@ console.log('\n== Quarrying: damage model, stamina, surges, deposits, Hall, cape
   console.log(`  1→99 full Hall (tempered pickaxes from Cobalt): game ${hHall.toFixed(1)} h; calculator full Hall untempered ${cHall.toFixed(1)} h`);
   check(hHall < hGame * 0.95, 'a full Hall and tempered pickaxes make 1→99 faster');
 
+  // speed bonuses count in full (100%) as mining damage: buffed profiles against the calculator, by preview and in real ticks
+  check(QUARRY.speedConv === 1 && QC.TUNE.SPEED_CONV === 1, 'speed bonuses convert to mining damage at 100% (approved min/max decision), in the game and in the calculator');
+  { const S5 = { sanctum: 5, draught: 'artisans_haste' };
+    const gameHours = (p: 'geared' | 'full', o: any, hall: boolean) => { let h = 0; for (let L = 1; L < 99; L++) { const s = topBench('quarrying', L, p, o); if (hall) for (const u of STONEWRIGHTS_HALL.upgrades) s.shop[u.id] = u.max;
+      h += (XP_TABLE[L + 1] - XP_TABLE[L]) / (Math.max(...ACTION_LIST.filter(a => a.mine && a.level <= L).map(a => ratesFor(s, a).xpHr)) * (furnaceOf(s))); } return h; };
+    const furnaceOf = (s: PlayerState) => { const id = s.toolbelt.pickaxe, g = id ? s.augments[id]?.gizmos.find(z => z?.perk === 'furnace') : null; return g ? 1 + 0.015 * g.rank : 1; };
+    const add = (a: any, b: any) => { const o: any = { ...a }; for (const [k, v] of Object.entries(b)) o[k] = (o[k] ?? 0) + (v as number); return o; };
+    const geared = gameHours('geared', {}, false), full = gameHours('full', {}, false), opt = gameHours('full', { ...S5, tempered: true }, true);
+    const cGeared = QC.hours(QC.profile('geared')), cFull = QC.hours(QC.profile('full')), cOpt = QC.hours(add(add(QC.profile('full', S5), QC.hallMods()), { temperDmgPct: 3 }));
+    console.log(`  1→99 by preview against the calculator: geared ${geared.toFixed(1)} / ${cGeared.toFixed(1)} h, fully buffed ${full.toFixed(1)} / ${cFull.toFixed(1)} h, strongest idle (tier-5 Sanctum, Haste, full Hall, tempered) ${opt.toFixed(1)} / ${cOpt.toFixed(1)} h`);
+    check(Math.abs(geared / cGeared - 1) < 0.02 && Math.abs(full / cFull - 1) < 0.02 && Math.abs(opt / cOpt - 1) < 0.02, 'geared, fully buffed and strongest idle 1→99 agree with the calculator within 2% (the calculator tempers from level 1, the game from the Cobalt pickaxe)');
+    check(opt < cGeared && opt < 200 && opt > 150, `the strongest idle build is rewarded in full: ${opt.toFixed(0)} h (going under the old 168-hour reference is allowed)`);
+    // real ticks with every speed source on: previews still match play
+    const s = topBench('quarrying', 99, 'full', { ...S5, tempered: true }); s.aetherCache = true; for (const u of STONEWRIGHTS_HALL.upgrades) s.shop[u.id] = u.max;
+    const a = ACTIONS.mine_aetherite_ore, r = ratesFor(s, a); startAction(s, a.id); const x0 = s.skills.quarrying.xp; let got = 0; const T = 60000;
+    for (let t = 0; t < T; t++) { tick(s); got += s.skills.quarrying.xp - x0; s.skills.quarrying.xp = x0; }
+    const perH = (s.activity as any).done / (T / 6000);
+    check(Math.abs(perH / r.perHour - 1) < 0.02 && mineParts(s, a, collectMods(s)).dmgPct === mineParts(s, a, collectMods(s)).speed + collectMods(s).mineDmgPct + 3,
+      `strongest idle build at 99, 10 h of ticks: ${perH.toFixed(1)} ore/h against the preview's ${r.perHour.toFixed(1)}; mining damage bonus = speed ${mineParts(s, a, collectMods(s)).speed.toFixed(1)} + Stonebreaker + tempering`); }
+
   // 3. real ticks against previews (stamina, Winded, crits, the carry), including the one-ore ceiling
   for (const [id, L] of [['mine_copper_ore', 1], ['mine_iron_ore', 99], ['mine_runic_ore', 70], ['mine_aetherite_ore', 99], ['mine_coal_shaft', 80], ['mine_crystal_geode_bed', 85], ['mine_deep_runestone', 60]] as const) {
     const s = miner(L, { hall: true }), r = ratesFor(s, ACTIONS[id]); startAction(s, id); const x0 = s.skills.quarrying.xp, T = 120000;
@@ -1668,13 +1688,14 @@ console.log('\n== Quarrying: damage model, stamina, surges, deposits, Hall, cape
     const k = miner(99); startAction(k, 'mine_copper_ore'); k.surge = { kind: 'vein', ticks: 20, empowered: true }; (k.activity as any).resting = true; k.stamina = 0; const d0 = (k.activity as any).done;
     for (let i = 0; i < 4; i++) tick(k); check((k.activity as any).done - d0 === 3, 'a Surge Strike on Copper at 99 breaks three ores in one swing, even Winded'); }
   { // the active gain in real ticks against the calculator: seize every surge and Catch Breath whenever allowed, vs leaving both
-    const play = (active: boolean, L: number, id: string, hall = false) => { const s = miner(L, { hall }); startAction(s, id); const x0 = s.skills.quarrying.xp; let got = 0;
+    const play = (active: boolean, L: number, id: string, hall = false, astro = false) => { const s = miner(L, { hall, relics: astro ? ['brass_astrolabe'] : undefined }); startAction(s, id); const x0 = s.skills.quarrying.xp; let got = 0;
       for (let t = 0; t < 300000; t++) { tick(s); if (active) { if (s.surge && !s.surge.empowered) seizeSurge(s); if ((s.activity as any).resting && s.breathCd <= 0) catchBreath(s); } got += s.skills.quarrying.xp - x0; s.skills.quarrying.xp = x0; } return got; };
-    for (const [L, id, hall] of [[60, 'mine_cobalt_ore', false], [99, 'mine_aetherite_ore', false], [99, 'mine_aetherite_ore', true]] as const) {
-      const r = calcRock(id), g = play(true, L, id, hall) / play(false, L, id, hall), o = { ...QC.NONE, ...(hall ? QC.hallMods() : {}) } as any;
+    for (const [L, id, hall, astro] of [[60, 'mine_cobalt_ore', false, false], [99, 'mine_aetherite_ore', false, false], [99, 'mine_aetherite_ore', true, false], [99, 'mine_aetherite_ore', true, true]] as const) {
+      const r = calcRock(id), g = play(true, L, id, hall, astro) / play(false, L, id, hall, astro), o = { ...QC.NONE, ...(hall ? QC.hallMods() : {}) } as any;
       if (L >= 99) o.surgeFreqPct += 50;   // the cape is worn at 99
+      if (astro) o.surgeFreqPct += 100;    // the Brass Astrolabe: surges twice as often
       const c = QC.rate(L, r, QC.pickAt(L), o, true).xp / QC.rate(L, r, QC.pickAt(L), o).xp;
-      check(Math.abs(g / c - 1) < 0.02, `${r.name} at ${L}${hall ? ', full Hall' : ''}: active play gives ×${g.toFixed(3)} in real ticks, the calculator ×${c.toFixed(3)} (${((g / c - 1) * 100).toFixed(1)}%)`);
+      check(Math.abs(g / c - 1) < 0.02, `${r.name} at ${L}${hall ? ', full Hall' : ''}${astro ? ', Brass Astrolabe' : ''}${L >= 99 ? ', cape' : ''}: active play gives ×${g.toFixed(3)} in real ticks, the calculator ×${c.toFixed(3)} (${((g / c - 1) * 100).toFixed(1)}%)`);
     } }
   // 8. deposits: geodes, runestones, shafts
   { const n = 200000, s = newPlayer(1); s.rng = 3; addItem(s, 'geode', n); addItem(s, 'crystal_geode', n); const before = { ...s.vault };

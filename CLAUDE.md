@@ -176,11 +176,11 @@ Grove timers live in `gather.forestry.groves` and run on every tick (`forestryTi
 `bun run balance`, which must agree with `ratesFor` to rounding error.
 
 **Quarrying** (`src/data/quarrying.ts`, `docs/QUARRYING.md`) is a damage race: a swing every 4 ticks deals `resist(L + roll) ×
-penetration × crit × (1 + (0.8·speed + damage)/100)` to the rock (`mineTick`); an ore breaks at the rock's durability, one a swing at most.
+penetration × crit × (1 + (speed + damage)/100)` to the rock (`mineTick`); an ore breaks at the rock's durability, one a swing at most.
 Durability and XP per ore are derived in `content.ts` from `MINE_SPECS` (never typed). Stamina (Winded at 0, half damage, never stops),
 Catch Breath (`breathCd`, saved), Vein Surges per swing (`veinMult`; a seized one makes the next swing a Surge Strike, `surgeStrikeMult`),
 Geode Beds (`openOne` containers) and Coal Shafts live there too. `tools/balance/quarrying.ts` is the source of truth; change a number only
-with it and keep `bun tools/sim.ts`'s Quarrying section green. Speed bonuses count at `QUARRY.speedConv` (0.8) as mining damage.
+with it and keep `bun tools/sim.ts`'s Quarrying section green. Speed bonuses count at `QUARRY.speedConv` (1.0) as mining damage; the old 168-hour optimized floor is a reference, not a limit.
 
 **Runic Tokens and skill shops.** `S.runic = {tokens, earned, ticks, rng}` (own mulberry32 stream, so `s.rng` is untouched). `tokenTick`
 (`engine/tokens.ts`) runs after `tickWorld` only when `trainingTick(s)` is true (an activity exists, not a resting Quarrying one): a roll

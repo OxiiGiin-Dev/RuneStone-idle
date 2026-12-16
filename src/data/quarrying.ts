@@ -8,7 +8,7 @@ import { FORESTRY } from './forestry';
  *   force F = L + roll,  roll ~ U[0.6, 1.4] × pickaxe average
  *   resilience F' = R·(F/R)^0.6, R = the rock's reference force (its level + its own-tier pickaxe's average)
  *   penetration f = 1 − 0.75·min(1, max(0, H − P)/H)
- *   swing D = F'·f·(crit ? 1 + 0.5 + crit points : 1)·(1 + (0.8·speed + damage)/100)·(Winded ? 0.5 : 1)
+ *   swing D = F'·f·(crit ? 1 + 0.5 + crit points : 1)·(1 + (speed + damage)/100)·(Winded ? 0.5 : 1)
  * Pure data and pure helpers only: the engine (engine/skilling.ts mineTick, ratesFor) and the pacing pass (content.ts) both call these.
  * ========================================================================== */
 export const QUARRY = {
@@ -17,8 +17,9 @@ export const QUARRY = {
   roll: [0.6, 1.4] as const,
   penSlope: 0.75,
   crit: { base: 0.10, perLevel: 0.001, cap: 0.35, bonus: 0.5 },
-  /** Existing speed bonuses (gathering, Quarrying and skilling speed, Sanctum speed, Honed) count at this fraction as mining damage. */
-  speedConv: 0.8,
+  /** Existing speed bonuses (gathering, Quarrying and skilling speed, Sanctum speed, Honed) count at this fraction as mining damage.
+   *  1.0 since the min/max decision (16 Dec 2026): optimisation is rewarded in full; the old 168-hour floor is a reference, not a limit. */
+  speedConv: 1.0,
   /** Applied to every mining method's pace share (final balance pass). */
   shareScale: 1.025,
   stamina: { max: 100, cost: 6, regen: 1.0, windRegen: 1.5, winded: 0.5, catchCooldown: 300 },

@@ -15,11 +15,11 @@ F   = L + roll,  roll ~ U[0.6, 1.4] × pickaxe damage          L = Quarrying lev
 F'  = R · (F / R)^0.6                                        resilience; R = rock level + its own-tier pickaxe's damage
 f   = 1 − 0.75 · min(1, max(0, H − P) / H)                    penetration P (pickaxe + Deep Penetration) against hardness H
 c   = min(35%, 10% + 0.1% · L + Critical Insight)            critical chance (none in shafts)
-D   = F' · f · (crit ? 1.5 + Shattering Force : 1) · (1 + (0.8 · speed + Stonebreaker + tempering) / 100) · (Winded ? 0.5 : 1)
+D   = F' · f · (crit ? 1.5 + Shattering Force : 1) · (1 + (speed + Stonebreaker + tempering) / 100) · (Winded ? 0.5 : 1)
 ```
 
 `speed` is every speed bonus the game already has for Quarrying (gathering, Quarrying and skilling speed, the Sanctum's
-`speed` fx, 1.5 per Honed rank); it counts at 80% as mining damage. Damage accumulates on the rock; when it reaches the
+`speed` fx, 1.5 per Honed rank); it counts in full (100%) as mining damage (80% before the min/max decision of 16 Dec 2026). Damage accumulates on the rock; when it reaches the
 rock's durability an ore breaks. At most one ore a swing (three on a Surge Strike); the excess carries over, short of a whole ore.
 
 Durability is derived, not typed: `round5(swings × own-level fresh hit)`, where the own-level hit uses the rock's own-tier

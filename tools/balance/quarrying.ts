@@ -55,7 +55,7 @@ export let APPROACH: Approach = 'B';
 export const FRACTURE = 1.25; export let GAMMA = 0.6;
 /** Final-pass tuning: existing speed bonuses convert to mining damage at SPEED_CONV; every ore's pace share is multiplied by SHARE_SCALE.
  *  With SPEED_INTO_FORCE the converted speed is added to force (before resilience) instead of after it. */
-export const TUNE = { SPEED_CONV: 0.8, SHARE_SCALE: 1.025, SPEED_INTO_FORCE: false };   // approved; section 15 shows the min/max alternative (speed at 100%)
+export const TUNE = { SPEED_CONV: 1.0, SHARE_SCALE: 1.025, SPEED_INTO_FORCE: false };   // approved: speed at 100% (min/max decision, 16 Dec 2026; was 0.8)
 export const ST = { max: 100, cost: 6, regen: 1.0, windRegen: 1.5, winded: 0.5, catchCooldown: 300 };
 export const CRIT = { base: 0.10, perLevel: 0.001, cap: 0.35, bonus: 0.5 };
 export const SURGE = { chance: 1 / 30, mult: 4, maxOres: 3 };
@@ -240,7 +240,7 @@ if (import.meta.main) {
   log('\n== 10. Speed-conversion and share options (unattended hours; casual ceiling 504h; the 168h floor is now a reference, not a limit) ==');
   const sAll = profile('full', { sanctum: 5, draught: 'artisans_haste' }), fullAll = { ...fullH, ...T, extraOrePct: (fullH.extraOrePct ?? 0) + 5 };
   const opts: [string, Partial<typeof TUNE>][] = [['first draft (speed ×1.00, shares ×1.00)', { SPEED_CONV: 1, SHARE_SCALE: 1 }], ['shares ×1.025 only', { SHARE_SCALE: 1.025 }],
-    ['speed ×0.85, shares ×1.025', { SPEED_CONV: 0.85, SHARE_SCALE: 1.025 }], ['speed ×0.80, shares ×1.025 (approved before the min/max philosophy)', { SPEED_CONV: 0.8, SHARE_SCALE: 1.025 }], ['speed ×1.00, shares ×1.025 (recommended now)', { SPEED_CONV: 1, SHARE_SCALE: 1.025 }], ['speed ×0.75, shares ×1.03', { SPEED_CONV: 0.75, SHARE_SCALE: 1.03 }],
+    ['speed ×0.85, shares ×1.025', { SPEED_CONV: 0.85, SHARE_SCALE: 1.025 }], ['speed ×0.80, shares ×1.025 (approved before the min/max philosophy, replaced)', { SPEED_CONV: 0.8, SHARE_SCALE: 1.025 }], ['speed ×1.00, shares ×1.025 (approved, in the game)', { SPEED_CONV: 1, SHARE_SCALE: 1.025 }], ['speed ×0.75, shares ×1.03', { SPEED_CONV: 0.75, SHARE_SCALE: 1.03 }],
     ['speed into force (before resilience), shares ×1.025', { SPEED_INTO_FORCE: true, SHARE_SCALE: 1.025 }]];
   log(pad('option', 54) + pad('unbuffed', 10) + pad('geared', 9) + pad('full', 8) + pad('full Hall+temp', 15) + pad('S5 bare', 9) + pad('S5 all', 8) + pad('S5 all+Hall+temp', 18) + pad('XP/h 99 bare', 13) + 'XP/h 99 S5 all');
   const base = { ...TUNE };
@@ -287,7 +287,7 @@ if (import.meta.main) {
     ['future L: +50% damage, +10% XP, +5 crit pts (potion + familiar + house)', { dmgPct: 50, xpPct: 10, critPts: 5 }]];
   const rows14: [string, Mods, boolean][] = [['1. casual idle (level pickaxe, no Hall, no buffs)', NONE, false], ['2. geared idle (gear, relic, familiar; no Hall)', profile('geared'), false],
     ['3. optimized idle (tier-5 Sanctum, all buffs, full Hall, tempered, cape)', opt, false], ...FUT.map(([n, o]) => ['4. optimized idle + ' + n, add(opt, o), false] as [string, Mods, boolean]),
-    ['5. optimized active (3 + every surge and Catch Breath)', opt, true], ['5. optimized active + future M', add(opt, FUT[1][1]), true]];
+    ['5. optimized active (3 + every surge and Catch Breath)', opt, true], ['5. optimized active + Brass Astrolabe (surges twice as often)', add(opt, { surgeFreqPct: 100 }), true], ['5. optimized active + future M', add(opt, FUT[1][1]), true]];
   log(pad('profile', 86) + pad('XP/h @99', 10) + pad('ore/h @99', 11) + pad('stamina', 9) + pad('1→99', 8) + 'vs casual');
   let hCasual = 0, prevH = Infinity, mono = true;
   for (const [n, o, act] of rows14) { const r99 = rate(99, top, aBest, o, act), h = hours(o, act), e = stamina(o, act).eff; if (!hCasual) hCasual = h;
@@ -299,14 +299,14 @@ if (import.meta.main) {
     check(r.swingsPerOre > 1, 'even +200% damage on top of everything does not hit the one-ore-per-swing limit on the top ore'); }
 
   // ================================================================ 15. Hall per-rank sizes: recommended (min/max) vs the earlier floor-limited set
-  log('\n== 15. Min/max alternative awaiting a decision: speed at 100% and Lodge-strength Hall ranks, against the approved set ==');
+  log('\n== 15. Hall rank sizes: the approved set against the Lodge-strength min/max proposal (not approved), speed at 100% ==');
   { const OLD: Record<string, number> = { stonebreaker: 1, deep_penetration: 2, iron_endurance: 2, second_wind: 2, critical_insight: 1, shattering_force: 1.5, mineral_wisdom: 0.4 };   // the min/max proposal
     const set = (old: boolean) => { const o: any = {}; for (const u of HALL) o[u.key] = (o[u.key] ?? 0) + (old && OLD[u.id] !== undefined ? OLD[u.id] : u.per) * u.max; return o as Partial<Mods>; };
     for (const [n, old] of [['approved ranks', false], ['min/max ranks (proposal)', true]] as const) { const h = set(old); const g = (p: Mods) => rate(99, top, aBest, add(p, h)).xp / rate(99, top, aBest, p).xp - 1;
       log(`  ${pad(n, 24)} full Hall: casual +${pc(g(NONE))}, optimized +${pc(g(sAll))}; casual with full Hall ${hours(add(NONE, h)).toFixed(0)}h; optimized idle ${hours(add(add(sAll, h), { ...T, ...capeIdle })).toFixed(0)}h; active stamina with Catch Breath ${pc(stamina(add(NONE, h), true).eff)}`); }
     log("  Forester's Lodge for comparison: unbuffed 482h → 420h with a full Lodge (+14.8% XP/h).");
     const keep = TUNE.SPEED_CONV; TUNE.SPEED_CONV = 1; priceCache.clear(); const sF = profile('full', { sanctum: 5, draught: 'artisans_haste' }), hP = set(true);
-    log(`  speed at 100% + min/max ranks: casual ${hours(NONE).toFixed(0)}h, geared ${hours(profile('geared')).toFixed(0)}h, optimized idle ${hours(add(add(sF, hP), { ...T, ...capeIdle })).toFixed(0)}h, optimized active ${hours(add(add(sF, hP), { ...T, ...capeIdle }), true).toFixed(0)}h`);
+    log(`  speed at 100% (approved) + min/max ranks (proposal): casual ${hours(NONE).toFixed(0)}h, geared ${hours(profile('geared')).toFixed(0)}h, optimized idle ${hours(add(add(sF, hP), { ...T, ...capeIdle })).toFixed(0)}h, optimized active ${hours(add(add(sF, hP), { ...T, ...capeIdle }), true).toFixed(0)}h`);
     TUNE.SPEED_CONV = keep; priceCache.clear();
     check(stamina(add(NONE, set(true)), true).eff < 0.995, 'with the full Hall and Catch Breath the Winded phase still exists, so stamina upgrades keep their value for active players'); }
   console.log(failures ? `\n${failures} QUARRYING DESIGN CHECK(S) FAILED` : 'all quarrying design checks passed');
