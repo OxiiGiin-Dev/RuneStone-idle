@@ -1,5 +1,6 @@
 import type { ActionDefinition, SkillId, StatMods } from '../types';
 import { FORESTRY } from './forestry';
+import { QUARRY } from './quarrying';
 
 /* ============================================================================
  * Optional active opportunities: short windows that start by themselves while a
@@ -27,8 +28,8 @@ export interface Opportunity {
 }
 export const OPPORTUNITIES: Record<OpportunityId, Opportunity> = {
   felling: { id: 'felling', skill: 'forestry', modes: ['gather'], chance: FORESTRY.focus.chance, perSwing: true, ticks: FORESTRY.focus.ticks, multKey: 'fellingMult', name: 'Felling Focus' },
-  vein: { id: 'vein', skill: 'quarrying', chance: 0.04, ticks: 20, name: 'Vein Surge' },
+  vein: { id: 'vein', skill: 'quarrying', modes: ['gather'], chance: QUARRY.surge.chance, perSwing: true, ticks: QUARRY.surge.ticks, multKey: 'veinMult', name: 'Vein Surge' },
 };
 export const OPPORTUNITY_LIST = Object.values(OPPORTUNITIES);
 /** The opportunity an action of this skill and mode can start, if any. */
-export const opportunityFor = (def: ActionDefinition) => OPPORTUNITY_LIST.find(o => o.skill === def.skill && (!o.modes || o.modes.includes(def.mode))) ?? null;
+export const opportunityFor = (def: ActionDefinition) => (def.mine?.kind === 'shaft' ? null : OPPORTUNITY_LIST.find(o => o.skill === def.skill && (!o.modes || o.modes.includes(def.mode))) ?? null);   // shafts have no surges

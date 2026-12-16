@@ -3,7 +3,7 @@
 import path from 'node:path';
 import { serve } from './serve';
 
-const ALL = ['responsive', 'art', 'inspect', 'a11y', 'menu', 'apothecary', 'skyport', 'ranch', 'trails', 'forestry', 'lodge', 'juice', 'crawl@desktop', 'crawl@tablet', 'crawl@mobile'];
+const ALL = ['responsive', 'art', 'inspect', 'a11y', 'menu', 'apothecary', 'skyport', 'ranch', 'trails', 'forestry', 'lodge', 'quarrying', 'juice', 'crawl@desktop', 'crawl@tablet', 'crawl@mobile'];
 const want = process.argv.slice(2).filter(a => !a.startsWith('-'));
 const server = serve(Number(process.env.PORT ?? 8765), '127.0.0.1');
 let failed = 0;

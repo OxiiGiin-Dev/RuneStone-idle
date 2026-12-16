@@ -54,7 +54,6 @@ export const SPEED: Partial<Record<ActionDefinition['mode'], { base: number; per
   excavate: { base: 0.6, perLevel: 0.01,  perTier: 0.05,  max: 1.2 },
   forage:   { base: 0.7, perLevel: 0.01,  perTier: 0,     max: 1.2 },
 };
-export const STAMINA = { max: 100, cost: 8, regen: 5 };
 
 /** Combat XP per point of damage, by creature level (bosses pay half as much again). */
 export const combatXpPerHp = (level: number) => 0.25 + 0.25 * Math.max(0, 40 - level) / 40;   // tuned with the full 98-creature roster, where every style always has prey it has advantage on

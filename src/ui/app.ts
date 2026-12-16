@@ -27,7 +27,7 @@ import {
   abilityReady, abilityScore, abilityUnlocked, assignBounty, enemyMaxHp, enemyNow, FOCUS_MAX, foodHeal, modifier, playerStats, proficiency, startCombat, triangle,
 } from '../engine/combat';
 import {
-  combatLevel, count, ctx, diceText, lvl, MAX_LEVEL, MAX_VIRTUAL, newPlayer, relicSlots, SAVE_KEY, STAMINA_MAX, TICK_MS, totalLevel,
+  combatLevel, count, ctx, diceText, lvl, MAX_LEVEL, MAX_VIRTUAL, newPlayer, relicSlots, SAVE_KEY, TICK_MS, totalLevel,
   TURN_TICKS, vlvl, WARMTH_CAP_TICKS, XP_TABLE, collectMods, skillUnlocked, maxHp } from '../engine/core';
 import {
   activeAugments, ALCHEMY_RATE, augment, augmentable, CONDENSE_JUNK, drainPerTick, installGizmo, ITEM_MAX_LEVEL, ITEM_MAX_XP, itemLevel, MACHINE_LEVEL,
@@ -38,7 +38,8 @@ import {
   simulateOffline, slotRelic, stopActivity, summon, tick, toggleBar, unequip, unslotRelic,
 } from '../engine/game';
 import { FORESTRY, groveRegrow, groveTrees, groveUptime, groveWindow, poolCap } from '../data/forestry';
-import { actionSpeed, blocker, catchBreath, chainBlocker, chainRates, chopBonusApplied, chopChance, groveStanding, stepFor, ratesFor, runeBatch, runeMult, salvagePreview, seizeSurge, startAction } from '../engine/skilling';
+import { critChance, QUARRY } from '../data/quarrying';
+import { actionSpeed, blocker, catchBreath, chainBlocker, chainRates, chopBonusApplied, chopChance, groveStanding, mineEff, mineHit, mineParts, stepFor, ratesFor, type Rates, runeBatch, runeMult, salvagePreview, seizeSurge, startAction } from '../engine/skilling';
 import { CREST, icon } from './icons';
 import { close as closeInspect, initInspect, inspecting, sync as syncInspect, toggle as toggleInspect } from './inspect';
 import { itemCard, monsterCard } from './inspectCards';
@@ -319,10 +320,13 @@ function liveSkill(skill: SkillId) {
     extra = `<div class="meter warm">${icon('flame')}<div><b>Warmth ${w.ticks > 0 ? `+${w.pct.toFixed(1)}% XP in every skill` : 'is out'}</b>${bar(pct(w.ticks, WARMTH_CAP_TICKS), 'warmbar')}<small>${w.ticks > 0 ? `${clock(w.ticks)} banked` : 'Burn logs to bank up to an hour of bonus XP'} · finer timber burns hotter</small></div></div>`;
   }
   if (skill === 'quarrying') {
-    const vein = S.surge?.kind === 'vein';
-    extra = `<div class="meter">${icon('heart', '#F2994A')}<div><b>Stamina ${Math.round(S.stamina)} / ${STAMINA_MAX}${mine?.resting ? ' · catching your breath…' : ''}</b>${bar(pct(S.stamina, STAMINA_MAX), 'stam')}<small>Each ore costs stamina. At zero you rest; a click gets you swinging again.</small></div>
-      <button class="btn" data-act="breath" ${mine ? '' : 'disabled'}>Catch breath</button></div>
-      ${vein ? `<div class="meter surge">${icon('gem', '#38BDF8')}<div><b>Vein Surge!</b><small>A rich seam is glowing — ${clock(S.surge!.ticks)} left. Strike it for five ores at once.</small></div><button class="btn cyan" data-act="surge">Strike the vein</button></div>` : ''}`;
+    const sg = S.surge?.kind === 'vein' ? S.surge : null, def = mine ? ACTIONS[mine.actionId] : null, shaft = def?.mine?.kind === 'shaft', mods = collectMods(S);
+    const pk = S.toolbelt.pickaxe ? ITEMS[S.toolbelt.pickaxe] : null, cd = S.breathCd, winded = !!mine?.resting && !shaft;
+    const strike = QUARRY.surge.mult + mods.surgeStrikeMult, tm = pk?.tool?.temperDmgPct ?? 0;
+    extra = `<div class="meter">${icon('pickaxe', '#B9C0C7')}<div><b>${pk ? `${pk.name} <span class="dim">· damage ${pk.tool!.mineDmg ?? 0} · penetration ${(pk.tool!.minePen ?? 0) + mods.minePen}${tm ? ` · tempered +${tm}%` : ''}</span>` : '<span class="neg">No pickaxe</span>'}</b><small>Every ${(QUARRY.swingTicks * 0.6).toFixed(1)} s you swing: your level plus a roll of the pickaxe's damage, softened by the rock's resilience and cut if the rock is harder than your penetration. ${Math.round(critChance(lvl(S, 'quarrying'), mods.mineCritPts) * 100)}% of swings are critical (+${Math.round((QUARRY.crit.bonus + mods.mineCritDmgPct / 100) * 100)}%). When the damage reaches the rock's durability an ore breaks; one ore a swing at most.</small></div></div>
+      <div class="meter">${icon('heart', '#F2994A')}<div><b>Stamina ${Math.round(S.stamina)} / ${QUARRY.stamina.max}${shaft ? ' · shafts use none' : winded ? ' · <span class="warnc">Winded</span>: half damage until full' : ''}</b>${bar(pct(S.stamina, QUARRY.stamina.max), 'stam')}<small>A swing costs ${+(QUARRY.stamina.cost * (1 - mods.staminaCostPct / 100)).toFixed(2)} stamina and you recover ${+(QUARRY.stamina.regen * (1 + mods.staminaRegenPct / 100)).toFixed(3)} a tick. At zero you are Winded: you keep mining at half damage, recover faster and need nothing until you are full. Catch Breath refills you while Winded, once every ${clock(QUARRY.stamina.catchCooldown)}.</small></div>
+      <button class="btn" data-act="breath" ${winded && cd <= 0 ? '' : 'disabled'} aria-label="Catch Breath${cd > 0 ? `, ready in ${clock(cd)}` : winded ? '' : ', only while Winded'}">Catch Breath${cd > 0 ? ` · ${clock(cd)}` : ''}</button></div>
+      ${sg ? `<div class="meter surge">${icon('gem', '#38BDF8')}<div><b>${sg.empowered ? 'Surge Strike ready' : 'Vein Surge!'}</b><small>${sg.empowered ? `Your next swing deals ×${+strike.toFixed(2)} damage and can break up to ${QUARRY.surge.maxOres} ores, Winded or not.` : `A rich seam is glowing — ${clock(sg.ticks)} left. Seize it and your next swing is a Surge Strike: ×${+strike.toFixed(2)} damage, up to ${QUARRY.surge.maxOres} ores.`}</small></div>${sg.empowered ? '' : '<button class="btn cyan" data-act="surge">Strike the vein</button>'}</div>` : ''}`;
   }
   if (skill === 'forestry') {
     const h = S.toolbelt.hatchet ? ITEMS[S.toolbelt.hatchet] : null, mods = collectMods(S), b = h ? chopBonusApplied(S, ACTIONS.chop_ash, mods) : 0;
@@ -454,13 +458,23 @@ function actionCard(def: ActionDefinition) {
   return `<div class="act${on ? ' on' : ''}${locked ? ' locked' : ''}">
     <div class="act-ic">${icon(def.icon, locked ? '#5B6068' : def.tint)}</div>
     <div class="act-m"><div class="act-n">${def.name}${def.mode === 'disassemble' ? `<span class="lvl">tier ${ITEMS[def.inputs![0].item].tier}</span>` : `<span class="lvl">Lv ${def.level}</span>`}</div>
-      <div class="act-s">${locked ? `Unlocks at ${SKILLS[def.skill].name} ${def.level}` : `<span class="rt" data-k="xp"><b class="cy">${compact(flow ? flow.xpHr : r!.xpHr)}</b> XP/hr</span> · <span class="rt" data-k="items"><b>${fmt(Math.round(flow ? flow.perHour : r!.itemsHr))}</b> items/hr</span> · <span class="rt" data-k="gc"><b class="${r!.gcHr < 0 ? 'neg' : 'gd'}">${r!.gcHr < 0 ? '−' : ''}${compact(Math.abs(r!.gcHr))}</b> GC/hr</span> · <span class="rt" data-k="time">${def.chop ? `${Math.round(chopChance(S, def, collectMods(S), false) * 100)}% chance a swing · ${r!.seconds.toFixed(1)} s a log` : `${r!.seconds.toFixed(1)} s`}, ${xpf(def.xp)} XP each</span>`}${def.multi && !locked ? (() => { const m = runeMult(S, def); return ` · <span class="ok">${m} rune${m > 1 ? 's' : ''} per stone</span>${m < def.multi!.max && def.level + m * def.multi!.every <= MAX_LEVEL ? `, ${m + 1} at level ${def.level + m * def.multi!.every}` : ''}`; })() : ''}${def.burn && !locked ? ` · <span class="${r!.burn > 0 ? 'neg' : 'ok'}">${r!.burn > 0 ? `burns ${(r!.burn * 100).toFixed(0)}%` : 'never burns'}</span>` : ''}${def.desc && !locked ? ` · ${def.desc}` : ''}</div>
-      ${def.chop?.grove && !locked ? groveLine(def, on) : ''}
+      <div class="act-s">${locked ? `Unlocks at ${SKILLS[def.skill].name} ${def.level}` : `<span class="rt" data-k="xp"><b class="cy">${compact(flow ? flow.xpHr : r!.xpHr)}</b> XP/hr</span> · <span class="rt" data-k="items"><b>${fmt(Math.round(flow ? flow.perHour : r!.itemsHr))}</b> items/hr</span> · <span class="rt" data-k="gc"><b class="${r!.gcHr < 0 ? 'neg' : 'gd'}">${r!.gcHr < 0 ? '−' : ''}${compact(Math.abs(r!.gcHr))}</b> GC/hr</span> · <span class="rt" data-k="time">${def.mine ? mineLine(def, r!) : def.chop ? `${Math.round(chopChance(S, def, collectMods(S), false) * 100)}% chance a swing · ${r!.seconds.toFixed(1)} s a log` : `${r!.seconds.toFixed(1)} s`}, ${xpf(def.xp)} XP each</span>`}${def.multi && !locked ? (() => { const m = runeMult(S, def); return ` · <span class="ok">${m} rune${m > 1 ? 's' : ''} per stone</span>${m < def.multi!.max && def.level + m * def.multi!.every <= MAX_LEVEL ? `, ${m + 1} at level ${def.level + m * def.multi!.every}` : ''}`; })() : ''}${def.burn && !locked ? ` · <span class="${r!.burn > 0 ? 'neg' : 'ok'}">${r!.burn > 0 ? `burns ${(r!.burn * 100).toFixed(0)}%` : 'never burns'}</span>` : ''}${def.desc && !locked ? ` · ${def.desc}` : ''}</div>
+      ${def.chop?.grove && !locked ? groveLine(def, on) : ''}${def.mine && !locked ? rockLine(def) : ''}
       ${flow ? `<div class="act-s dim">Rates are for the whole workflow, from grimy herbs${on && stepFor(S, def) !== def ? ` · <span class="cy">now: ${stepFor(S, def).name}</span>` : ''}</div>` : ''}
       ${!locked && (ins || outs) ? `<div class="ios">${ins}${ins && outs ? '<span class="arr">→</span>' : ''}${outs}</div>` : ''}</div>
     ${locked ? `<span class="lockic">${icon('lock')}</span>` : on ? `<span class="tag gold running" title="Running. Stop it from the bar at the top.">${icon('clock')}Running${a.kind === 'skill' ? ` · ${a.done}` : ''}</span>` : `<button class="btn gold" data-act="start" data-id="${def.id}" ${why ? 'disabled title="' + why + '"' : ''}>${def.mode === 'gather' || def.mode === 'forage' || def.mode === 'excavate' ? 'Start' : def.mode === 'cook' ? 'Cook' : def.mode === 'imbue' ? 'Imbue' : def.mode === 'disassemble' ? 'Break down' : def.skill === 'soulbinding' ? 'Bind' : 'Make'}</button>`}</div>`;
 }
 
+/** A mining method's rate cell: swings an ore and seconds an ore. */
+function mineLine(def: ActionDefinition, r: Rates) {
+  const mods = collectMods(S);
+  return `${(def.mine!.dur / Math.max(1e-9, mineHit(S, def, mods) * mineEff(def, mods))).toFixed(1)} swings an ore (${r.seconds.toFixed(1)} s)`;
+}
+/** A mining method's rock line: durability, hardness against penetration, shafts. */
+function rockLine(def: ActionDefinition) {
+  const mods = collectMods(S), m = def.mine!, q = mineParts(S, def, mods), pen = q.pick.pen + mods.minePen;
+  return `<div class="act-s dim">Durability ${fmt(m.dur)} · hardness ${m.hard}${pen < m.hard ? ` <span class="neg">(your penetration ${pen}: −${Math.round((1 - q.pen) * 100)}% damage)</span>` : ''}${m.kind === 'shaft' ? ' · no stamina, no surges' : ''}</div>`;
+}
 /** Status of an ancient grove circuit: the tree being cut, regrowth, uptime and Heartwood. */
 function groveLine(def: ActionDefinition, on: boolean) {
   const L = lvl(S, 'forestry'), n = groveTrees(L), gm = collectMods(S), R = groveRegrow(gm.groveRegrowPct), W = groveWindow(gm.groveWindowPct), st = S.gather.forestry.groves[def.id];
@@ -490,7 +504,7 @@ function lodge(skill: SkillId) {
     const kind = e.kind === 'relative' ? 'relative increase' : 'additive';
     const buy = maxed ? `<span class="tag good">MAXED</span>`
       : `<button class="btn${tokens >= cost! ? ' gold' : ''}" data-act="upgrade" data-id="${u.id}" ${tokens >= cost! ? '' : 'disabled'} aria-label="${tokens >= cost! ? `Buy rank ${r + 1} of ${u.name} for ${cost} Runic Token${cost! > 1 ? 's' : ''}` : `${u.name}: needs ${cost} Runic Tokens, you have ${tokens}`}">${tokens >= cost! ? `Buy · ${cost} token${cost! > 1 ? 's' : ''}` : `Need ${cost! - tokens} more token${cost! - tokens > 1 ? 's' : ''}`}</button>`;
-    return `<div class="act${r > 0 ? ' on' : ''}" data-upgrade="${u.id}"><div class="act-ic">${icon(r >= u.max ? 'sparkles' : 'axe', r > 0 ? '#D4AF37' : '#7FB069')}</div>
+    return `<div class="act${r > 0 ? ' on' : ''}" data-upgrade="${u.id}"><div class="act-ic">${icon(r >= u.max ? 'sparkles' : SKILLS[skill].icon, r > 0 ? '#D4AF37' : SKILLS[skill].color)}</div>
       <div class="act-m"><div class="act-n">${u.name}<span class="lvl">Rank ${r} / ${u.max}</span></div>
       <div class="act-s">${u.desc} ${shown(1)} per rank <span class="dim">(${kind})</span>.</div>
       <div class="act-s dim">${r > 0 ? `Now: ${shown(r)}` : 'Not yet bought'}${maxed ? '' : ` · Next: ${shown(r + 1)}`}</div></div>
@@ -1225,7 +1239,7 @@ function frame() {
   let p = 0;
   if (a?.kind === 'skill') {
     const def = stepFor(S, ACTIONS[a.actionId]);
-    p = a.resting ? a.progress / def.ticks : (a.progress + actionSpeed(S, def, collectMods(S)) * f) / def.ticks;
+    p = def.mine ? (a.dmg ?? 0) / def.mine.dur : a.resting ? a.progress / def.ticks : (a.progress + actionSpeed(S, def, collectMods(S)) * f) / def.ticks;
   } else if (a?.kind === 'combat') p = a.respawn > 0 ? 0 : (TURN_TICKS - a.turnTimer + f) / TURN_TICKS;
   const w = Math.min(100, p * 100).toFixed(1) + '%';
   document.querySelectorAll<HTMLElement>('[data-prog]').forEach(el => { el.style.width = w; });
@@ -1399,7 +1413,7 @@ const handlers: Record<string, (d: DOMStringMap, el: HTMLElement) => void> = {
   upgrade: d => { const why = buyUpgrade(S, d.id!); if (why) toast('warnc', why, 'gem'); else { toast('gold', `${UPGRADES[d.id!].name} rank ${rankOf(S, d.id!)}`, 'gem'); } },
   surge: () => { if (seizeSurge(S)) toast('cyan', 'Seized!', 'sparkles'); },
   'bounty-auto': () => { S.combat.bountyAuto = !S.combat.bountyAuto; if (S.combat.bountyAuto && !S.bountyTask) fail(assignBounty(S)); },
-  breath: () => catchBreath(S),
+  breath: () => { if (catchBreath(S)) toast('', 'You catch your breath', 'heart', 1500); },
   equip: d => { fail(equip(S, d.id!)); },
   unequip: d => unequip(S, d.slot as EquipSlot),
   use: d => { fail(consume(S, d.id!)); },

@@ -11,9 +11,10 @@ function tokenRand(r: PlayerState['runic']): number {
   t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 }
-/** Is this tick eligible training time? Only a task that actually ran: a running skill task or a fight. A task that stopped this tick, a Quarrying rest,
- *  a task blocked for want of materials and idle time earn nothing; neither do passive clocks (crop plots, pens, workshops, voyages, the machine, a familiar). */
-export const trainingTick = (s: PlayerState) => !!s.activity && !(s.activity.kind === 'skill' && s.activity.resting);
+/** Is this tick eligible training time? Only a task that actually ran: a running skill task or a fight (Winded mining is still mining, so it counts).
+ *  A task that stopped this tick, a task blocked for want of materials and idle time earn nothing; neither do passive clocks (crop plots, pens, workshops,
+ *  voyages, the machine, a familiar). */
+export const trainingTick = (s: PlayerState) => !!s.activity;
 /** Count one eligible tick. Every `tokenRollTicks` of them make one block, rolled once with `tokenChance`. The partial block is saved, so refreshing,
  *  switching skills or going offline neither loses nor repeats time. Live play and offline catch-up both call this from `tick`. */
 export function tokenTick(s: PlayerState) {

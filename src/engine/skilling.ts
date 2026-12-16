@@ -4,8 +4,9 @@ import { ranchProc, ranchRare } from '../data/ranch';
 import { trailRare } from '../data/trails';
 import { scrimOn } from '../data/skyport';
 import { trailProgress } from './trails';
-import { ARTISAN_SKILLS, HAUL_MODES, PACED_SKILLS, SPEED, STAMINA } from '../data/pace';
-import { ACTIONS, BUFFS, ITEMS, RELIC_POWERS, SALVAGE_ODDS } from '../data/content';
+import { ARTISAN_SKILLS, HAUL_MODES, PACED_SKILLS, SPEED } from '../data/pace';
+import { ACTIONS, BUFFS, ITEMS, METAL_LEVELS, RELIC_POWERS, SALVAGE_ODDS } from '../data/content';
+import { critChance, expectedResist, geodeWeights, GEODES, ownPick, penFactor, pickStats, QUARRY, resist, staminaEff } from '../data/quarrying';
 import { SKILLS } from '../data/skills';
 import {
   addItem, addXp, collectMods, count, emit, lvl, Mods, rand, randInt, relicSlots, removeItem, skillUnlocked, STAMINA_MAX, toast,
@@ -15,9 +16,6 @@ import { ITEM_MAX_LEVEL, itemLevel, junkChance, owned, salvageRolls, toolPerk } 
 import { averageChance, bonusTotal, effectiveChance, focusChance, FORESTRY, groveRegrow, groveWindow, groveTrees, groveUptime, rawChance } from '../data/forestry';
 import { opportunityFor } from '../data/opportunities';
 
-export const STAMINA_COST = STAMINA.cost;
-export const STAMINA_REGEN = STAMINA.regen;
-const VEIN_BURST = 5;
 /** Pyromancy synergy: cooking beside a lit hearth. */
 export const WARM_COOK_XP = 1.1, WARM_BURN_REDUCE = 0.05;
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
@@ -61,6 +59,7 @@ export function doubleChance(s: PlayerState, def: ActionDefinition, mods: Mods =
   if (def.mode === 'craft') return ARTISAN_SKILLS.includes(def.skill) ? clamp(mods.doubleCraftPct / 100, 0, 1) : 0;   // Grandmaster Crafter Flask
   if (def.mode !== 'gather') return 0;
   let p = mods.doubleGatherPct;
+  if (def.skill === 'quarrying') p += mods.extraOrePct;   // Ore Fortune and the cape: the same single extra-gather roll
   if (def.skill === 'forestry') return clamp(Math.min(FORESTRY.extraLogCap, p + mods.extraLogPct + (def.chop?.grove ? mods.groveExtraLogPct : 0)) / 100, 0, 1);   // Ancient Bounty: grove trees only, the same single roll and cap
   if (def.skill === 'angling') p += (def.toolSlot && s.toolbelt[def.toolSlot] ? ITEMS[s.toolbelt[def.toolSlot]!].tool?.doublePct ?? 0 : 0) + mods.doubleCatchPct + (activeBait(s)?.doublePct ?? 0);
   return clamp(p / 100, 0, 1);
@@ -72,7 +71,8 @@ export const rareMult = (s: PlayerState, def: ActionDefinition, mods: Mods) =>
   def.skill === 'angling' ? 1 + (mods.rareCatchPct + (activeBait(s)?.rarePct ?? 0)) / 100 : def.mode === 'excavate' ? 1 + mods.relicFindPct / 100 : 1;
 
 /** A drop's chance multiplier from the skill's own perks (Keen Eye: Runic Nests while felling). */
-const ownDropMult = (def: ActionDefinition, item: string, mods: Mods) => def.skill !== 'forestry' ? 1
+const ownDropMult = (def: ActionDefinition, item: string, mods: Mods) => def.skill === 'quarrying' ? (def.mine?.kind === 'seam' ? 1 + mods.gemFindPct / 100 : 1)   // Gem Seeker: gems and stone finds from ore seams
+  : def.skill !== 'forestry' ? 1
   : item === 'runic_nest' ? 1 + (mods.nestPct + (def.chop?.vine ? mods.vineNestPct : 0)) / 100   // Nest Seeker on every method, Canopy Forager on vines as well (added, relative to the base chance)
   : item === 'heartwood' ? 1 + mods.heartwoodPct / 100 : 1;                                       // Heartwood Instinct
 
@@ -94,6 +94,74 @@ export function chopChance(s: PlayerState, def: ActionDefinition, mods: Mods, fo
   if (!def.chop || !hatchet?.tool?.power) return 0;
   const { pool, tool, perm } = chopParts(s, def, mods), p = effectiveChance(rawChance(def.chop.c, def.chop.pi, hatchet.tool.power, lvl(s, 'forestry')), pool, tool, perm);
   return focus && s.surge?.kind === 'felling' ? focusChance(p) : p;
+}
+// ------------------------------------------------------------ Quarrying damage model (formulas in data/quarrying.ts)
+/** Everything a swing at this rock depends on, from the player's state. `speed`: the speed bonuses the game already has, which count as mining damage at QUARRY.speedConv. */
+export function mineParts(s: PlayerState, def: ActionDefinition, mods: Mods) {
+  const m = def.mine!, p = pickStats(s.toolbelt.pickaxe ? ITEMS[s.toolbelt.pickaxe] : null), L = lvl(s, 'quarrying');
+  const speed = mods.gatherSpeedPct + mods.quarryingSpeedPct + (PACED_SKILLS.includes('quarrying') ? mods.skillSpeedPct : 0) + fx(s, 'speed', 'quarrying') + 1.5 * toolPerk(s, def, 'honed');
+  const dmgPct = QUARRY.speedConv * speed + mods.mineDmgPct + p.temper;
+  return {
+    L, pick: p, speed, dmgPct, R: def.level + ownPick(def.level, METAL_LEVELS).dmg, pen: penFactor(p.pen + mods.minePen, m.hard),
+    crit: m.kind === 'shaft' ? 0 : critChance(L, mods.mineCritPts), critMult: 1 + QUARRY.crit.bonus + mods.mineCritDmgPct / 100, dmgMult: 1 + dmgPct / 100,
+  };
+}
+/** Expected damage of a fresh swing (before stamina). */
+export function mineHit(s: PlayerState, def: ActionDefinition, mods: Mods) {
+  const q = mineParts(s, def, mods), lo = q.L + QUARRY.roll[0] * q.pick.dmg, hi = q.L + QUARRY.roll[1] * q.pick.dmg;
+  return expectedResist(lo, hi, q.R) * q.pen * (1 + q.crit * (q.critMult - 1)) * q.dmgMult;
+}
+/** Stamina efficiency of this method for this player, unattended (1 in a shaft). */
+export const mineEff = (def: ActionDefinition, mods: Mods) => (def.mine!.kind === 'shaft' ? 1 : staminaEff(mods.staminaCostPct, mods.staminaRegenPct));
+/** Ore breaks an hour, unattended (surges not seized). While no single swing can break a whole rock this is exact: damage over durability, with stamina
+ *  averaged in. Near the one-ore-a-swing ceiling some damage is lost to it, so the preview runs the same swing rules on a private, fixed random stream. */
+export function mineOresPerHour(s: PlayerState, def: ActionDefinition, mods: Mods) {
+  const q = mineParts(s, def, mods), m = def.mine!, maxHit = resist(q.L + QUARRY.roll[1] * q.pick.dmg, q.R) * q.pen * (q.crit > 0 ? q.critMult : 1) * q.dmgMult;
+  if (maxHit < m.dur) return 6000 / QUARRY.swingTicks * mineEff(def, mods) * mineHit(s, def, mods) / m.dur;
+  const key = [def.id, q.L, q.pick.dmg, q.pick.pen, q.R, q.pen, q.crit, q.critMult, q.dmgMult, mods.staminaCostPct, mods.staminaRegenPct].join('|');
+  let v = capCache.get(key);
+  if (v === undefined) { if (capCache.size > 400) capCache.clear(); capCache.set(key, v = capRun(q, m, { cost: mods.staminaCostPct, regen: mods.staminaRegenPct })); }
+  return 6000 / QUARRY.swingTicks * v;
+}
+const capCache = new Map<string, number>();
+/** Ores a swing over 20,000 swings of mineTick's rules (stamina, Winded, carry), drawn from a fixed private mulberry32 stream. */
+function capRun(q: ReturnType<typeof mineParts>, m: NonNullable<ActionDefinition['mine']>, mods = { cost: 0, regen: 0 }) {
+  let seed = 0x51A7E, st = QUARRY.stamina.max, winded = false, dmg = 0, ores = 0;
+  const r = () => { let t = (seed = (seed + 0x6D2B79F5) | 0); t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const S = QUARRY.stamina, shaft = m.kind === 'shaft', N = 20000, cost = S.cost * (1 - mods.cost / 100), rg = 1 + mods.regen / 100;
+  for (let i = 0; i < N; i++) {
+    for (let t = 0; t < QUARRY.swingTicks; t++) { if (winded) { st = Math.min(S.max, st + S.windRegen * rg); if (st >= S.max) winded = false; } else st = Math.min(S.max, st + S.regen * rg); }
+    const F = q.L + (QUARRY.roll[0] + (QUARRY.roll[1] - QUARRY.roll[0]) * r()) * q.pick.dmg, crit = r() < q.crit;
+    const w = !shaft && winded, d = resist(F, q.R) * q.pen * (crit ? q.critMult : 1) * q.dmgMult * (w ? S.winded : 1);
+    if (!shaft && !w) { st -= cost; if (st <= 0) { st = 0; winded = true; } }
+    dmg += d;
+    if (dmg >= m.dur) { ores++; dmg = Math.min(dmg - m.dur, m.dur - 1); }
+  }
+  return ores / N;
+}
+/** One swing's damage: a rolled force through the rock's resilience, penetration, a possible critical and the damage bonuses. */
+function mineSwing(s: PlayerState, def: ActionDefinition, mods: Mods) {
+  const q = mineParts(s, def, mods), F = q.L + (QUARRY.roll[0] + (QUARRY.roll[1] - QUARRY.roll[0]) * rand(s)) * q.pick.dmg, crit = rand(s) < q.crit;
+  return resist(F, q.R) * q.pen * (crit ? q.critMult : 1) * q.dmgMult;
+}
+/** One tick of mining. Stamina: a swing costs QUARRY.stamina.cost; at 0 the miner is Winded (half damage, no cost, faster regeneration) until full again.
+ *  A seized Vein Surge makes the next swing a Surge Strike (×4, up to three ores, no Winded penalty). Shafts use no stamina and have no surges. */
+function mineTick(s: PlayerState, a: SkillActivity, def: ActionDefinition) {
+  const m = def.mine!, st = QUARRY.stamina, mods = collectMods(s), shaft = m.kind === 'shaft', regen = 1 + mods.staminaRegenPct / 100;
+  if (shaft) { a.resting = false; s.stamina = Math.min(st.max, s.stamina + st.regen * regen); }
+  else if (a.resting) { s.stamina = Math.min(st.max, s.stamina + st.windRegen * regen); if (s.stamina >= st.max) a.resting = false; }
+  else s.stamina = Math.min(st.max, s.stamina + st.regen * regen);
+  if (++a.progress < QUARRY.swingTicks) return;
+  a.progress -= QUARRY.swingTicks;
+  const winded = a.resting, strike = !shaft && s.surge?.kind === 'vein' && s.surge.empowered;
+  const dealt = mineSwing(s, def, mods) * (strike ? QUARRY.surge.mult + mods.surgeStrikeMult : winded ? st.winded : 1), cap = strike ? QUARRY.surge.maxOres : 1;
+  if (strike) s.surge = null;
+  if (!shaft && !winded) { s.stamina -= st.cost * (1 - mods.staminaCostPct / 100); if (s.stamina <= 0) { s.stamina = 0; a.resting = true; } }
+  let dmg = (a.dmg ?? 0) + dealt, ores = 0;
+  while (dmg >= m.dur && ores < cap) { dmg -= m.dur; ores++; }
+  a.dmg = ores >= cap ? Math.min(dmg, m.dur - 1) : dmg;   // at most one ore a swing (three on a Surge Strike); the rest carries over, short of a whole ore
+  for (let i = 0; i < ores && s.activity === a; i++) complete(s, a, def, mods);
+  rollOpportunity(s, def, mods, true);
 }
 /** An ancient grove's saved circuit (created on first use). */
 export function groveState(s: PlayerState, def: ActionDefinition) {
@@ -215,7 +283,7 @@ export function startAction(s: PlayerState, id: string): string | null {
   if (!def) return 'Unknown action';
   const why = chainBlocker(s, def);
   if (why) return why;
-  s.activity = { kind: 'skill', actionId: id, progress: 0, resting: false, done: 0 };
+  s.activity = def.mine ? { kind: 'skill', actionId: id, progress: 0, resting: s.stamina <= 0, done: 0, dmg: 0 } : { kind: 'skill', actionId: id, progress: 0, resting: false, done: 0 };
   return null;
 }
 
@@ -253,6 +321,7 @@ function complete(s: PlayerState, a: SkillActivity, def: ActionDefinition, mods:
   if (def.mode === 'gather') {
     if (rand(s) < doubleChance(s, def, mods)) yieldMult = 2;
     if (s.surge?.kind === 'felling' && s.surge.empowered && def.skill === 'forestry') { yieldMult *= 2; xpMult = 2 * (1 + mods.focusXpPct / 100); }
+    if (def.mine?.kind === 'runestone') yieldMult *= 1 + mods.runestoneYieldPct / 100;   // Runestone Affinity
   }
   if (def.mode === 'cook' && mods.doubleCookPct > 0 && rand(s) < mods.doubleCookPct / 100) yieldMult = 2;
   if (def.mode === 'craft' && mods.doubleCraftPct > 0 && rand(s) < doubleChance(s, def, mods)) yieldMult = 2;
@@ -304,8 +373,7 @@ function complete(s: PlayerState, a: SkillActivity, def: ActionDefinition, mods:
     toast('gold', `Relic Power awakened: ${RELIC_POWERS[def.unlocksRelic].name}`, 'landmark');
   }
 
-  rollOpportunity(s, def, mods, false);
-  if (def.skill === 'quarrying') s.stamina = Math.max(0, s.stamina - STAMINA_COST);
+  if (!def.mine) rollOpportunity(s, def, mods, false);   // mining rolls its surge per swing (mineTick)
   trailProgress(s, 'skill', def.id, def.mode === 'imbue' ? n : 1);
   a.done++;
 }
@@ -316,15 +384,7 @@ export function skillTick(s: PlayerState, a: SkillActivity) {
   const why = def ? blocker(s, def) : 'Unknown action';
   if (why) { s.activity = null; emit({ type: 'stopped', reason: (top && chainBlocker(s, top)) || why }); return; }
 
-  if (def.skill === 'quarrying') {
-    if (a.resting) {
-      s.stamina = Math.min(STAMINA_MAX, s.stamina + STAMINA_REGEN);
-      if (s.stamina >= STAMINA_MAX) a.resting = false;
-      return;
-    }
-    if (s.stamina < STAMINA_COST) { a.resting = true; return; }
-  }
-
+  if (def.mine) { mineTick(s, a, def); return; }
   if (def.chop) { chopTick(s, a, def); return; }
   const mods = collectMods(s);
   a.progress += actionSpeed(s, def, mods);
@@ -337,25 +397,28 @@ export function skillTick(s: PlayerState, a: SkillActivity) {
 }
 
 // ------------------------------------------------------------ active play
-/** Felling Focus → empowered (double logs and XP). Vein Surge → instant ore burst. */
+/** Felling Focus → empowered (double logs and XP). Vein Surge → empowered: the next swing is a Surge Strike (mineTick). */
 export function seizeSurge(s: PlayerState): boolean {
   const sg = s.surge;
-  if (!sg) return false;
-  if (sg.kind === 'felling') { if (sg.empowered) return false; sg.empowered = true; return true; }
-  const a = s.activity;
-  if (a?.kind !== 'skill' || ACTIONS[a.actionId]?.skill !== 'quarrying') return false;
-  const def = ACTIONS[a.actionId];
-  for (const o of def.outputs ?? []) addItem(s, o.item, o.qty * VEIN_BURST);
-  addXp(s, def.skill, def.xp * VEIN_BURST, xpGlobal(s, def.skill, collectMods(s)));
-  s.stamina = STAMINA_MAX;
-  a.resting = false;
-  s.surge = null;
+  if (!sg || sg.empowered) return false;
+  if (sg.kind === 'felling') { sg.empowered = true; return true; }
+  if (!miningNow(s) || ACTIONS[(s.activity as SkillActivity).actionId].mine!.kind === 'shaft') return false;
+  sg.empowered = true;
   return true;
 }
-export function catchBreath(s: PlayerState) {
-  s.stamina = STAMINA_MAX;
-  if (s.activity?.kind === 'skill') s.activity.resting = false;
+/** The running task is a mining method. */
+export const miningNow = (s: PlayerState) => s.activity?.kind === 'skill' && !!ACTIONS[s.activity.actionId]?.mine;
+/** Catch Breath: only while Winded and off cooldown; refills stamina and starts the cooldown. */
+export function catchBreath(s: PlayerState): boolean {
+  const a = s.activity;
+  if (a?.kind !== 'skill' || !a.resting || !ACTIONS[a.actionId]?.mine || s.breathCd > 0) return false;
+  s.stamina = QUARRY.stamina.max;
+  a.resting = false;
+  s.breathCd = QUARRY.stamina.catchCooldown;
+  return true;
 }
+/** Expected value of one output item: a one-of container (a geode) is valued at its contents, with Gem Seeker. */
+const outValue = (id: string, mods: Mods) => (ITEMS[id].openOne && GEODES[id] ? geodeWeights(GEODES[id], mods.gemFindPct).reduce((t, [g, w]) => t + w * ITEMS[g].value, 0) : ITEMS[id].value);
 
 /** Disassembler preview for the UI: junk chance and the uncommon / rare shares of what is not junk. */
 export function salvagePreview(s: PlayerState, def: ActionDefinition) {
@@ -388,12 +451,9 @@ function rateOf(s: PlayerState, def: ActionDefinition, mods: Mods): Rates {
     // Felling Focus comes and goes by itself: the preview carries its average (data/forestry.ts averageChance), not its current state.
     const pAvg = averageChance(chopChance(s, def, mods, false), mods.surgeMult + mods.fellingMult);
     ticksEach = pAvg > 0 ? FORESTRY.attemptTicks / pAvg : Infinity;
-  } else ticksEach = def.ticks / actionSpeed(s, def, mods);
-  let perHour = 6000 / ticksEach;
-  if (def.skill === 'quarrying') {
-    const work = Math.floor(STAMINA_MAX / STAMINA_COST) * ticksEach;
-    perHour *= work / (work + STAMINA_MAX / STAMINA_REGEN);
-  }
+  } else if (def.mine) ticksEach = 6000 / mineOresPerHour(s, def, mods);   // ore breaks, unattended (stamina averaged in, surges not seized)
+  else ticksEach = def.ticks / actionSpeed(s, def, mods);
+  const perHour = 6000 / ticksEach;
   // Altars: assume a full batch (the preview should not shrink because the vault is low).
   const n = def.mode === 'imbue' ? runeBatch(s, mods) : 1;
   const burn = burnChance(s, def, mods);
@@ -405,9 +465,9 @@ function rateOf(s: PlayerState, def: ActionDefinition, mods: Mods): Rates {
   let gcEach = 0, itemsEach = 0;
   {
     for (const o of def.outputs ?? []) {
-      const q = o.qty * (def.mode === 'imbue' ? n * (runeMult(s, def) + fx(s, 'runeExtra')) : (1 + double) * (1 - burn) * (HAUL_MODES.includes(def.mode) ? 1 + proc : 1));
+      const q = o.qty * (def.mode === 'imbue' ? n * (runeMult(s, def) + fx(s, 'runeExtra')) : (1 + double) * (1 - burn) * (HAUL_MODES.includes(def.mode) ? 1 + proc : 1)) * (def.mine?.kind === 'runestone' ? 1 + mods.runestoneYieldPct / 100 : 1);
       itemsEach += q;
-      gcEach += ITEMS[o.item].value * q;
+      gcEach += outValue(o.item, mods) * q;
     }
     for (const d of def.drops ?? []) gcEach += ITEMS[d.item].value * d.chance * rare * ownDropMult(def, d.item, mods) * (d.min + d.max) / 2;
     if (def.salvage) { gcEach += def.salvage.rolls; itemsEach += def.salvage.rolls; } // every component and every piece of junk is worth 1 GC

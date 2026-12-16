@@ -34,7 +34,7 @@ bun run dev            # build + serve on :5173 + rebuild on change (no type-che
 bun run build          # tsc (strict) + bundle + inline + copy public/ → dist/
 bun run preview        # serve dist/ on :4173
 bun run typecheck      # tsc -p .
-bun run test           # tools/sim.ts, tools/pacing.ts, tools/balance/forestry.ts, then tools/art/check.ts
+bun run test           # tools/sim.ts, tools/pacing.ts, tools/balance/forestry.ts, tools/balance/quarrying.ts, then tools/art/check.ts
 bun run balance        # Forestry balance calculator with its tables
 bun run test:browser   # build, serve, run every headless browser check (or name some: responsive art crawl@mobile …)
 bun run art:import     # art-inbox/ → public/assets/art/ (crop, resize, WebP, style check) + manifest sync
@@ -175,12 +175,19 @@ calibration constant; the pacing pass prices chop XP from `1500 × π`. Speed mo
 Grove timers live in `gather.forestry.groves` and run on every tick (`forestryTick`). Check any change with
 `bun run balance`, which must agree with `ratesFor` to rounding error.
 
+**Quarrying** (`src/data/quarrying.ts`, `docs/QUARRYING.md`) is a damage race: a swing every 4 ticks deals `resist(L + roll) ×
+penetration × crit × (1 + (0.8·speed + damage)/100)` to the rock (`mineTick`); an ore breaks at the rock's durability, one a swing at most.
+Durability and XP per ore are derived in `content.ts` from `MINE_SPECS` (never typed). Stamina (Winded at 0, half damage, never stops),
+Catch Breath (`breathCd`, saved), Vein Surges per swing (`veinMult`; a seized one makes the next swing a Surge Strike, `surgeStrikeMult`),
+Geode Beds (`openOne` containers) and Coal Shafts live there too. `tools/balance/quarrying.ts` is the source of truth; change a number only
+with it and keep `bun tools/sim.ts`'s Quarrying section green. Speed bonuses count at `QUARRY.speedConv` (0.8) as mining damage.
+
 **Runic Tokens and skill shops.** `S.runic = {tokens, earned, ticks, rng}` (own mulberry32 stream, so `s.rng` is untouched). `tokenTick`
 (`engine/tokens.ts`) runs after `tickWorld` only when `trainingTick(s)` is true (an activity exists, not a resting Quarrying one): a roll
 every 100 ticks with p = 1 − e^(−60/7200) (0.83%, about 1 token per 2 h; constants in `data/tokens.ts`). Passive clocks earn nothing; offline
 runs the same `tick()`. Tokens are not items: no sale, purchase or crafting. Shops live in `data/shops.ts` (`RANK_COSTS`, `SHOPS`,
 `shopMods`), purchases in `buyUpgrade` (atomic, validated, no respec); ranks are `S.shop[upgradeId]`, and `collectMods` adds `shopMods`.
-Only Forestry's Forester's Lodge exists; a skill with a shop has no 25/50/75 milestones (`SHOP_SKILLS`). Other skills add a catalog, not code.
+Forestry's Forester's Lodge and Quarrying's Stonewright's Hall exist; a skill with a shop has no 25/50/75 milestones (`SHOP_SKILLS`). Other skills add a catalog, not code.
 
 ## 7. Saves and migration
 
@@ -201,7 +208,9 @@ Adding persistent state:
 
 `tools/fixtures/*.json` are frozen saves from an early build. Do not regenerate them: being old is their job.
 
-Migrations so far worth knowing: a save from before the Forestry rebuild (no `gather`) gets the Skillcape of Forestry once if it is already 99; Farming XP is seeded from Apothecary XP for saves written before Farming existed;
+Migrations so far worth knowing: a save from before the Forestry rebuild (no `gather`) gets the Skillcape of Forestry once if it is already 99;
+a save from before the Quarrying rebuild (no `breathCd`) gets the Skillcape of Quarrying once if it is already 99, and a mining task keeps its
+share of the ore (`dmg = progress / legacyTicks × durability`); Farming XP is seeded from Apothecary XP for saves written before Farming existed;
 crop plots are never removed once open; the Skyport opens on load if its gate and Dockyard are already met.
 
 ## 8. Registries
@@ -447,6 +456,7 @@ carries the Apple meta tags. There is no service worker; add one only together w
 | Tool | What it checks |
 | --- | --- |
 | `tools/sim.ts` | XP table; Exchange arbitrage; rates per method; drop-rate statistics; boss win rates; 12-hour offline runs and replay determinism; every subsystem's rules; every save migration. Ends with `all checks passed`. |
+| `tools/balance/quarrying.ts` | Quarrying calculator: the approved mining model, rock table, playstyle hours, Hall values, active ratios. `tools/sim.ts` compares the game with it. Ends with `all quarrying design checks passed`. |
 | `tools/balance/forestry.ts` | Forestry calculator: hours by profile, per-swing Felling Focus (solved, not hardcoded), hatchet upgrades, Heartwood (1 per 200), the 56 + 4 split-cap study; composition checked against `ratesFor`. Ends with `all forestry balance checks passed`. |
 | `tools/pacing.ts` | Hours 1→99 for every skill in every gear profile; combat simulated tick by tick; Sanctum bands. Ends with `all pacing checks passed`. |
 | `tools/art/check.ts` | Every manifest entry has a file and every file an entry; paths relative; stored sizes and byte budgets; every item, creature, boss and workshop resolves; unknown ids resolve to `null`. Ends with `all art checks passed`. |
@@ -455,7 +465,7 @@ carries the Apple meta tags. There is no service worker; add one only together w
 | `tools/a11y.mjs` (+ `tools/lib/contrast.mjs`) | Keyboard, focus, ARIA, contrast and reduced motion at three sizes: Escape layering and focus return, Tab traps, every shortcut and every guard, names and states of all controls on every screen, AA contrast of every text run, 3:1 control outlines, announcement rate, tick rate. |
 | `tools/responsive.mjs` | Section 10's layout rules at six viewport sizes, with real clicks and taps. |
 | `tools/crawl.mjs` | Presses every action in every view; `VIEWPORT=desktop\|tablet\|mobile`. |
-| `tools/menu.mjs`, `apothecary.mjs`, `skyport.mjs`, `ranch.mjs`, `trails.mjs`, `forestry.mjs`, `juice.mjs` | Feature flows with stocked saves. |
+| `tools/menu.mjs`, `apothecary.mjs`, `skyport.mjs`, `ranch.mjs`, `trails.mjs`, `forestry.mjs`, `lodge.mjs`, `quarrying.mjs`, `juice.mjs` | Feature flows with stocked saves. |
 
 When a harness check fails after a change, decide whether the change or the expectation is wrong; do not loosen a
 pace or economy assertion to make it pass. Hand-built test states must call `backfillLog(s)` and set

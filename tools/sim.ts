@@ -4,7 +4,7 @@ import { ACTION_LIST, ACTIONS, BUFFS, CATALYST_REFUND, POTIONS, VESSELS, vesselO
 import { ALCHEMY_RATE, augment, installGizmo, ITEM_MAX_XP, itemLevel, rankOdds, setMachine, siphon } from '../src/engine/aether';
 import { BOSSES, CREATURES, MONSTER_LIST, MONSTERS } from '../src/data/monsters';
 import { abilityUnlocked, playerStats, startCombat } from '../src/engine/combat';
-import { addItem, addXp, collectMods, combatLevel, count, ctx, hasBuff, lvl, maxHp, newPlayer, skillUnlocked, XP_TABLE, xpFactor } from '../src/engine/core';
+import { addItem, addXp, removeItem, collectMods, combatLevel, count, ctx, hasBuff, lvl, maxHp, newPlayer, skillUnlocked, XP_TABLE, xpFactor } from '../src/engine/core';
 import { deserialize, migrationNotes, equip, openItem, sell, serialize, simulateOffline, summon, tick } from '../src/engine/game';
 import { mapId } from '../src/engine/migrate';
 import { actionSpeed, burnChance, chopBonus, chopChance, groveStanding, groveState, ratesFor, runeMult, startAction } from '../src/engine/skilling';
@@ -46,6 +46,10 @@ import { relicSlots } from '../src/engine/core';
 import { SKILL_IDS } from '../src/data/skills';
 import { BLUEPRINTS, GOODS, SCRIM_TICKS, scrimOn, SCRIMS, SECTORS, SET_SLOTS, SUPERIOR_SETS } from '../src/data/skyport';
 import { autoCrew, buyLifeboat, carve, collect as collectVoyage, hire, launch, makeSuperior, refreshTavern, sectorOf, setPocket, shipStats, sizeFleet, skyGate, skyOpen, successPct, upgradePart, voyageTicks } from '../src/engine/skyport';
+import { catchBreath, mineEff, mineHit, mineParts, miningNow } from '../src/engine/skilling';
+import { critChance as qCrit, GEODES, geodeWeights, PICKAXE_STATS, QUARRY, staminaEff } from '../src/data/quarrying';
+import { STONEWRIGHTS_HALL } from '../src/data/shops';
+import * as QC from './balance/quarrying';
 import type { CombatStyle, PlayerState, SkillId } from '../src/types';
 
 ctx.silent = true;
@@ -1175,7 +1179,7 @@ console.log('\n== The ten trees, the metal ladder and the ten fish ==');
   // every tier is used: each log burns and makes a bow, a rod and a staff; each ore is smelted; each bar makes the full kit; each fish cooks
   const usedBy = (id: string) => ACTION_LIST.filter(a => a.mode !== 'disassemble' && a.inputs?.some(i => i.item === id));
   check(TIMBERS.every(t => ACTIONS['burn_' + t.id] && ['shortbow', 'rod', 'staff'].every(x => ITEMS[`${t.id}_${x}`])) && FISH.every(f => ACTIONS['make_cooked_' + f.id]?.skill === 'provisioning'), 'every log burns and makes a bow, rod and staff; every fish cooks');
-  check(ACTION_LIST.filter(a => a.skill === 'quarrying' && a.outputs?.length).every(a => usedBy(a.outputs![0].item).length > 0) && METALS.every(m => ['shortsword', 'greatsword', 'helm', 'shield', 'greaves', 'cuirass', 'hatchet', 'pickaxe', 'mattock', 'harpoon', 'arrows'].every(x => ITEMS[`${m.id}_${x}`]) && ACTION_LIST.filter(a => a.level > 99).length === 0), 'every ore is smelted, every bar makes the full kit, and nothing needs a level above 99');
+  check(ACTION_LIST.filter(a => a.skill === 'quarrying' && a.outputs?.length && !ITEMS[a.outputs[0].item].open).every(a => usedBy(a.outputs![0].item).length > 0) && METALS.every(m => ['shortsword', 'greatsword', 'helm', 'shield', 'greaves', 'cuirass', 'hatchet', 'pickaxe', 'mattock', 'harpoon', 'arrows'].every(x => ITEMS[`${m.id}_${x}`]) && ACTION_LIST.filter(a => a.level > 99).length === 0), 'every ore is smelted, every bar makes the full kit, and nothing needs a level above 99');
   // each step of each ladder is at least as good as the one before, and offence tops out where the original ladder did
   const avg = (id: string) => { const w = ITEMS[id].equip!.weapon!; return w.dice.n * (w.dice.d + 1) / 2 + w.bonus; }, acOf = (m: string) => ['helm', 'shield', 'greaves', 'cuirass'].reduce((t, x) => t + ITEMS[`${m}_${x}`].equip!.ac!, 0);
   const rising = (xs: number[]) => xs.every((x, i) => i === 0 || x >= xs[i - 1]);
@@ -1364,7 +1368,7 @@ console.log('\n== Forestry: chop model, groves, Heartwood, tempering, crafted-on
     check(vein > 0 && fell === 0, 'Vein Surges still come from Quarrying alone'); }
 
   // 8. Felling Focus is rolled on every swing, hit or miss (the approved 20% seized gain on every method).
-  check(OPPORTUNITIES.felling.perSwing === true && !OPPORTUNITIES.vein.perSwing && OPPORTUNITIES.felling.chance === F.focus.chance, 'Felling Focus rolls per swing; Vein Surges still roll per action');
+  check(OPPORTUNITIES.felling.perSwing === true && OPPORTUNITIES.vein.perSwing === true && OPPORTUNITIES.felling.chance === F.focus.chance, 'Felling Focus and Vein Surges both roll per swing');
   const swingStats = (label: string, s: PlayerState, id: string, ticks = 400000) => {
     startAction(s, id); const a = s.activity as { progress: number };
     let swings = 0, boosted = 0, rolls = 0, starts = 0, last = -1e9, minGap = 1e9, overlap = 0;
@@ -1392,7 +1396,7 @@ console.log('\n== Forestry: chop model, groves, Heartwood, tempering, crafted-on
   }
   { // switching activity: a Focus is Forestry's. It never doubles other work, never waits for you to come back, never duplicates.
     const mk = () => { const s = bench(60, ref(60)); s.skills.quarrying.xp = XP_TABLE[60]; s.toolbelt.pickaxe = 'bronze_pickaxe'; s.surge = { kind: 'felling', ticks: 30, empowered: true }; return s; };
-    const a = mk(), b = mk(); b.surge = null; startAction(a, 'mine_iron_ore'); startAction(b, 'mine_iron_ore');
+    const a = mk(), b = mk(); b.surge!.empowered = false; startAction(a, 'mine_iron_ore'); startAction(b, 'mine_iron_ore');
     for (let t = 0; t < 29; t++) { tick(a); tick(b); }
     check(a.skills.quarrying.xp === b.skills.quarrying.xp && count(a, 'iron_ore') === count(b, 'iron_ore'), 'a seized Focus does not double ore or Quarrying XP when you switch to mining');
     for (let t = 0; t < 40; t++) tick(a); startAction(a, 'chop_yew'); check(a.surge === null || a.surge.empowered !== true, 'a Focus does not wait for you: it runs out while you do something else and cannot be seized later'); }
@@ -1506,7 +1510,7 @@ console.log('\n== Runic Tokens and the Forester\'s Lodge ==');
   // eligibility: only a task that ran
   { const s = newPlayer(1); s.aetherCache = true; for (let i = 0; i < 12000; i++) tick(s); check(s.runic.ticks === 0 && s.runic.earned === 0, 'idle time earns nothing');
     check(!trainingTick(s), 'no activity is not training');
-    s.activity = { kind: 'skill', actionId: 'chop_ash', progress: 0, resting: true, done: 0 } as any; check(!trainingTick(s), 'a Quarrying rest is not training');
+    s.activity = { kind: 'skill', actionId: 'mine_iron_ore', progress: 0, resting: true, done: 0, dmg: 0 } as any; check(trainingTick(s), 'Winded mining is still training (approved: it earns tokens)');
     const q = newPlayer(1); q.skills.forestry.xp = 0; startAction(q, 'chop_ash'); tick(q); check(q.runic.ticks === 1, 'a working tick counts once');
     const z = newPlayer(1); z.skills.forestry.xp = 0; startAction(z, 'chop_yew'); tick(z); check(z.activity === null && z.runic.ticks === 0, 'a task that cannot start earns nothing'); }
   // no refresh or switching duplicates: reload every 37 ticks, change task now and then
@@ -1533,7 +1537,7 @@ console.log('\n== Runic Tokens and the Forester\'s Lodge ==');
   { const sh = FORESTERS_LODGE, three = sh.upgrades.filter(u => u.max === 3), five = sh.upgrades.filter(u => u.max === 5);
     check(sh.upgrades.length === 12 && three.length === 7 && five.length === 5 && sh.upgrades.every(u => u.max >= 3 && u.max <= 5), 'twelve upgrades: seven of three ranks, five of five');
     check(RANK_COSTS[3].join() === '1,3,6' && RANK_COSTS[5].join() === '1,3,6,10,15' && shopTotal(sh) === 245, `costs 1/3/6 and 1/3/6/10/15, 245 tokens in all (${shopTotal(sh)})`);
-    check(sh.name === "Forester's Lodge" && SHOPS.length === 1, "the shop is the Forester's Lodge, and no other skill has an upgrade list yet");
+    check(sh.name === "Forester's Lodge" && SHOPS.length === 2 && SHOPS[1].skill === 'quarrying', "the shops are the Forester's Lodge and the Stonewright's Hall; no other skill has an upgrade list yet");
     const want: Record<string, [number, string, number, number]> = { keen_edge: [3, 'forestryChancePct', 1.5, 1], swift_felling: [3, 'forestryChancePct', 1, 1], bountiful_harvest: [3, 'extraLogPct', 1, 1], timber_wisdom: [5, 'forestryXpPct', 0.4, 1], nest_seeker: [5, 'nestPct', 4, 1], felling_awareness: [3, 'fellingMult', 4, 100], focused_precision: [3, 'focusXpPct', 3, 1], vine_specialist: [5, 'vineXpPct', 1.5, 1], canopy_forager: [5, 'vineNestPct', 4, 1], ancient_bounty: [3, 'groveExtraLogPct', 1, 1], grove_wisdom: [3, 'groveXpPct', 1, 1], heartwood_instinct: [5, 'heartwoodPct', 4, 1] };
     check(Object.entries(want).every(([id, [mx, key, per, scale]]) => { const u = UPGRADES[id]; return u && u.max === mx && u.effect.key === key && Math.abs(u.effect.per * u.effect.scale - per) < 1e-12 && u.effect.scale === scale; }), 'every upgrade has the approved maximum rank and effect per rank');
     check(Object.keys(want).length === 12 && Object.keys(want).every(id => UPGRADES[id]), 'all twelve are present'); }
@@ -1547,10 +1551,10 @@ console.log('\n== Runic Tokens and the Forester\'s Lodge ==');
     const c5 = [1, 2, 3, 4, 5].map(() => spent('timber_wisdom')[2]); check(c5.join() === '1,3,6,10,15' && buyUpgrade(s, 'timber_wisdom') !== null, 'five-rank costs 1, 3, 6, 10, 15');
     s.runic.tokens = 2; check(buyUpgrade(s, 'nest_seeker') === null && s.runic.tokens === 1 && buyUpgrade(s, 'nest_seeker') !== null && s.runic.tokens === 1 && rankOf(s, 'nest_seeker') === 1, 'a purchase either happens whole or not at all: 2 tokens buy rank 1 (1 token), then rank 2 (3) is refused with 1 left');
     s.runic.tokens = Number.NaN; check(buyUpgrade(s, 'vine_specialist') !== null && rankOf(s, 'vine_specialist') === 0, 'a corrupt balance buys nothing');
-    const u = newPlayer(1); u.runic.tokens = 245; for (const id in UPGRADES) for (let i = 0; i < UPGRADES[id].max; i++) check(buyUpgrade(u, id) === null, `buy ${id} ${i + 1}`);
-    check(u.runic.tokens === 0 && Object.keys(UPGRADES).every(id => rankOf(u, id) === UPGRADES[id].max), 'exactly 245 tokens buy every rank, and none are left'); }
+    const u = newPlayer(1); u.runic.tokens = 245; for (const { id } of FORESTERS_LODGE.upgrades) for (let i = 0; i < UPGRADES[id].max; i++) check(buyUpgrade(u, id) === null, `buy ${id} ${i + 1}`);
+    check(u.runic.tokens === 0 && FORESTERS_LODGE.upgrades.every(({ id }) => rankOf(u, id) === UPGRADES[id].max), "exactly 245 tokens buy every rank of the Lodge, and none are left"); }
   // modifiers from ranks
-  { const s = newPlayer(1); s.runic.tokens = 500; for (const id in UPGRADES) while (nextCost(s, id) !== null) buyUpgrade(s, id);
+  { const s = newPlayer(1); s.runic.tokens = 500; for (const { id } of FORESTERS_LODGE.upgrades) while (nextCost(s, id) !== null) buyUpgrade(s, id);
     const m = collectMods(s), z = collectMods(newPlayer(1));
     const d = (k: keyof typeof m) => m[k] - z[k];
     check(Math.abs(d('forestryChancePct') - 7.5) < 1e-9 && d('forestrySpeedPct') === 0 && Math.abs(d('extraLogPct') - 3) < 1e-9 && Math.abs(d('forestryXpPct') - 2) < 1e-9 && Math.abs(d('nestPct') - 20) < 1e-9 && Math.abs(d('fellingMult') - 0.12) < 1e-9
@@ -1580,6 +1584,156 @@ console.log('\n== Runic Tokens and the Forester\'s Lodge ==');
     check(m.fellingMult === 0.5 && m.extraLogPct === 5, 'the Skillcape of Forestry still gives +50% Focus frequency and 5% extra logs, with no tokens needed');
     const w = newPlayer(1); w.skills.angling.xp = XP_TABLE[75]; check(milestoneXpPct(w, 'angling') > 0.11, 'other skills keep their milestones for now');
     check(Math.abs(xpFactor(s, 'forestry') - 1) < 1e-12, 'Forestry XP at 99 is the base 1.00× with no upgrades'); }
+}
+
+
+console.log('\n== Quarrying: damage model, stamina, surges, deposits, Hall, cape, saves (calculator: tools/balance/quarrying.ts) ==');
+{
+  const pickFor = (L: number, tempered = false) => { const b = ITEM_LIST.filter(i => i.tool?.slot === 'pickaxe' && i.tool.level <= L && !i.tool.temperDmgPct).sort((x, y) => y.tool!.level - x.tool!.level)[0].id; return tempered && ITEMS[b + '_tempered'] ? b + '_tempered' : b; };
+  const miner = (L: number, o: { tempered?: boolean; hall?: boolean; relics?: string[] } = {}) => { const s = newPlayer(1); s.rng = 11; s.aetherCache = true; s.skills.quarrying.xp = XP_TABLE[L]; s.toolbelt.pickaxe = pickFor(L, o.tempered);
+    if (o.hall) for (const u of STONEWRIGHTS_HALL.upgrades) s.shop[u.id] = u.max; if (o.relics) { s.relics.unlocked = [...o.relics]; s.relics.slotted = [...o.relics, null, null, null, null].slice(0, 5); } return s; };
+  const calcRock = (id: string) => [...QC.ROCKS, ...QC.ALT].find(r => r.id === id || 'mine_' + r.id === id)!;
+  const mines = ACTION_LIST.filter(a => a.mine).sort((x, y) => x.level - y.level);
+  // 1. the data is the calculator's: durability, hardness and XP per ore for all seventeen methods
+  check(mines.length === 17 && mines.every(a => { const r = calcRock(a.id); return r && r.dur === a.mine!.dur && r.hard === a.mine!.hard && Math.abs(QC.xpPerOre(r) - a.xp) <= 0.051 && a.ticks === QUARRY.swingTicks; }),
+    'all 17 mining methods carry the calculator\'s durability, hardness and XP per ore (to the 0.1 the pacing pass rounds to), a swing every 4 ticks');
+  const want: Record<string, [number, number, number]> = { mine_copper_ore: [15, 0, 4.3], mine_iron_ore: [85, 10, 12.2], mine_coal: [175, 22, 21.8], mine_mithryl_ore: [325, 40, 37.2], mine_adamantite_ore: [485, 58, 53.5], mine_cobalt_ore: [670, 78, 72.1],
+    mine_runic_ore: [890, 100, 94.1], mine_aether_ore: [1245, 128, 134.4], mine_sunforged_ore: [1535, 152, 173.2], mine_aetherite_ore: [1640, 189, 211.9], mine_blank_runestone: [15, 0, 3], mine_deep_runestone: [415, 50, 43.2],
+    mine_geode_bed: [470, 22, 46.1], mine_crystal_geode_bed: [1155, 100, 93.2], mine_coal_shaft: [955, 130, 86.1], mine_abyssal_shaft: [1380, 210, 138.6] };
+  check(Object.entries(want).every(([id, [d, h, x]]) => ACTIONS[id].mine!.dur === d && ACTIONS[id].mine!.hard === h && ACTIONS[id].xp === x), 'the approved rock table (design specification, final numerical reference)');
+  check(METALS.every(m => { const p = ITEMS[m.id + '_pickaxe']; return p.tool!.mineDmg === PICKAXE_STATS[m.id].dmg && p.tool!.minePen === PICKAXE_STATS[m.id].pen && p.tool!.level === m.level; }) && QC.PICKS.every(p => ITEMS[p.id].tool!.mineDmg === p.avg && ITEMS[p.id].tool!.minePen === p.pen),
+    'every pickaxe carries the approved damage and penetration, the same as the calculator\'s');
+  // 2. previews against the calculator: every method at its own level and at 99, bare and unattended
+  let worst = 0, worstAt = '';
+  for (const a of mines) for (const L of [a.level, Math.min(99, a.level + 10), 99]) {
+    const s = miner(L), r = ratesFor(s, a), c = QC.rate(L, calcRock(a.id), QC.pickAt(L), QC.NONE).xp, near = mineHit(s, a, collectMods(s)) * 1.4 * 1.5 >= a.mine!.dur;
+    if (!near) { const e = Math.abs(r.xpHr / c - 1); if (e > worst) { worst = e; worstAt = `${a.name} @${L}`; } }
+  }
+  check(worst < 0.006, `previews match the calculator on every method away from the one-ore-a-swing ceiling (worst ${(worst * 100).toFixed(2)}%, ${worstAt}; XP per ore is rounded to 0.1)`);
+  // hours 1→99 by preview (best method each level) against the calculator's 490 h, bare and unattended
+  const prevHours = (mk: (L: number) => PlayerState) => { let h = 0; for (let L = 1; L < 99; L++) { const s = mk(L); h += (XP_TABLE[L + 1] - XP_TABLE[L]) / Math.max(...ACTION_LIST.filter(a => a.mine && a.level <= L).map(a => ratesFor(s, a).xpHr)); } return h; };
+  const hGame = prevHours(L => miner(L)), hCalc = QC.hours(QC.NONE);
+  console.log(`  1→99 bare, unattended: game previews ${hGame.toFixed(1)} h, calculator ${hCalc.toFixed(1)} h`);
+  check(Math.abs(hGame / hCalc - 1) < 0.02, `1→99 hours agree within 2% (${hGame.toFixed(1)} h against ${hCalc.toFixed(1)} h)`);
+  const hHall = prevHours(L => miner(L, { hall: true, tempered: true })), cHall = QC.hours({ ...(QC as any).NONE, ...Object.fromEntries(Object.entries(QC.hallMods()).map(([k, v]) => [k, (v as number) + ((QC.NONE as any)[k] ?? 0)])), temperDmgPct: 0 } as any);
+  console.log(`  1→99 full Hall (tempered pickaxes from Cobalt): game ${hHall.toFixed(1)} h; calculator full Hall untempered ${cHall.toFixed(1)} h`);
+  check(hHall < hGame * 0.95, 'a full Hall and tempered pickaxes make 1→99 faster');
+
+  // 3. real ticks against previews (stamina, Winded, crits, the carry), including the one-ore ceiling
+  for (const [id, L] of [['mine_copper_ore', 1], ['mine_iron_ore', 99], ['mine_runic_ore', 70], ['mine_aetherite_ore', 99], ['mine_coal_shaft', 80], ['mine_crystal_geode_bed', 85], ['mine_deep_runestone', 60]] as const) {
+    const s = miner(L, { hall: true }), r = ratesFor(s, ACTIONS[id]); startAction(s, id); const x0 = s.skills.quarrying.xp, T = 120000;
+    let got = 0;
+    for (let t = 0; t < T; t++) { tick(s); got += s.skills.quarrying.xp - x0; s.skills.quarrying.xp = x0; }   // an idle miner held at the level (surges come and go unseized)
+    const perH = (s.activity as any).done / (T / 6000), xpH = got / (T / 6000);
+    check(Math.abs(perH / r.perHour - 1) < 0.02 && Math.abs(xpH / r.xpHr - 1) < 0.03, `${ACTIONS[id].name} at ${L}, full Hall, 20 h of ticks: ${perH.toFixed(1)} ore/h, ${xpH.toFixed(0)} XP/h against the preview's ${r.perHour.toFixed(1)} and ${r.xpHr.toFixed(0)}`);
+  }
+  // 4. stamina: the Winded cycle and its efficiency, never stopping
+  { const s = miner(60); startAction(s, 'mine_cobalt_ore'); let w = 0, stopped = false, minSt = 100; const T = 60000;
+    for (let t = 0; t < T; t++) { tick(s); if ((s.activity as any)?.resting) w++; if (!s.activity) stopped = true; minSt = Math.min(minSt, s.stamina); }
+    const share = w / T, T1 = 100 / (6 / 4 - 1), T2 = 100 / 1.5;
+    check(!stopped && minSt === 0 && Math.abs(share - T2 / (T1 + T2)) < 0.015, `stamina runs out and Winded mining carries on: ${(share * 100).toFixed(1)}% of ticks Winded (model ${(T2 / (T1 + T2) * 100).toFixed(1)}%: whole-swing costs against a continuous drain), never stopped`);
+    check(Math.abs(staminaEff() - 0.875) < 0.001 && Math.abs(QC.stamina(QC.NONE).eff - staminaEff()) < 1e-9, `unattended stamina efficiency ${(staminaEff() * 100).toFixed(1)}%, as the calculator`);
+    const h = miner(60, { hall: true }); check(Math.abs(staminaEff(collectMods(h).staminaCostPct, collectMods(h).staminaRegenPct) - QC.stamina({ ...QC.NONE, costPct: 4.5, regenPct: 4.5 }).eff) < 1e-9, 'Iron Endurance and Second Wind enter stamina exactly as the calculator models them'); }
+  // 5. Catch Breath: only Winded, a 300-tick cooldown that survives a reload and a restart
+  { const s = miner(60); startAction(s, 'mine_cobalt_ore'); check(!catchBreath(s), 'Catch Breath does nothing while fresh');
+    let t = 0; while (!(s.activity as any).resting && t++ < 10000) tick(s);
+    check(catchBreath(s) && s.stamina === 100 && !(s.activity as any).resting && s.breathCd === 300, 'Winded: Catch Breath refills stamina and starts its 5-minute cooldown');
+    while (!(s.activity as any).resting) tick(s);
+    check(!catchBreath(s), 'it cannot be used again inside the cooldown');
+    const r = deserialize(serialize(s)); startAction(r, 'mine_cobalt_ore'); r.activity!.kind === 'skill' && ((r.activity as any).resting = true); check(r.breathCd > 0 && !catchBreath(r), 'a reload and a restart keep the cooldown');
+    for (let i = 0; i < 400; i++) tick(s); while (!(s.activity as any).resting) tick(s); check(catchBreath(s), 'after the cooldown it works again'); }
+  // 6. crits, penetration, resilience
+  { const s = miner(99), a = ACTIONS.mine_coal_shaft, b = ACTIONS.mine_runic_ore, m = collectMods(s);
+    check(mineParts(s, a, m).crit === 0 && Math.abs(mineParts(s, b, m).crit - 0.199) < 1e-9 && qCrit(99, 50) === 0.35, 'crits: 10% + 0.1% a level (19.9% at 99), capped at 35%, none in shafts');
+    const p = miner(70); p.toolbelt.pickaxe = 'bronze_pickaxe'; check(Math.abs(mineParts(p, b, collectMods(p)).pen - 0.25) < 1e-9, 'a pickaxe with no penetration does a quarter of its damage to Runic Ore');
+    const lo = miner(99); lo.toolbelt.pickaxe = 'iron_pickaxe'; const hi = miner(99);
+    const g = mineHit(hi, ACTIONS.mine_copper_ore, collectMods(hi)) / mineHit(lo, ACTIONS.mine_copper_ore, collectMods(lo));
+    check(g > 1.05 && g < 1.6, `resilience: on Copper at 99 the Abyssal Aetherite pickaxe still beats Iron, by ${((g - 1) * 100).toFixed(0)}%, not by its raw damage`); }
+  // 7. surges: per swing, 1 in 30 × (1 + Astrolabe + cape + Vein Awareness); seized, the next swing is a Surge Strike; never in shafts; never seized away
+  const surgeRate = (s: PlayerState, id: string, T = 300000) => { startAction(s, id); let free = 0, starts = 0; for (let t = 0; t < T; t++) { const a = s.activity as any, p0 = a.progress; const pre = s.surge ? { ...s.surge } : null; tick(s); if (a.progress < p0) { const blocked = !!pre && pre.ticks > 1; if (!blocked) { free++; if (s.surge && (!pre || s.surge.ticks === QUARRY.surge.ticks)) starts++; } } } return starts / free; };   // a free swing: no surge window still open when it lands
+  { const base = surgeRate(miner(60), 'mine_cobalt_ore'), astro = surgeRate(miner(60, { relics: ['brass_astrolabe'] }), 'mine_cobalt_ore'), full = surgeRate(miner(99, { relics: ['brass_astrolabe'], hall: true }), 'mine_aetherite_ore'), shaft = surgeRate(miner(80), 'mine_coal_shaft', 60000);
+    const fullP = QUARRY.surge.chance * (1 + 1 + 0.5 + 0.18);
+    check(Math.abs(base * 30 - 1) < 0.08 && Math.abs(astro / base - 2) < 0.2, `Vein Surges start on ${(base * 100).toFixed(2)}% of free swings (1 in 30); the Brass Astrolabe doubles that (${(astro / base).toFixed(2)}×)`);
+    check(Math.abs(full / fullP - 1) < 0.07 && fullP < 0.1, `with the Astrolabe, the cape and Vein Awareness 3: ${(full * 100).toFixed(2)}% per free swing (configured ${(fullP * 100).toFixed(2)}%), one window at a time`);
+    check(shaft === 0, 'shafts never start a Vein Surge');
+    check(STONEWRIGHTS_HALL.upgrades.find(u => u.id === 'surge_mastery')!.effect.key === 'surgeStrikeMult' && STONEWRIGHTS_HALL.upgrades.find(u => u.id === 'vein_awareness')!.effect.key === 'veinMult' && new Set(STONEWRIGHTS_HALL.upgrades.map(u => u.effect.key)).size === 12,
+      'Surge Mastery has its own key (surgeStrikeMult), separate from the surge-frequency keys; all twelve Hall keys differ'); }
+  { const s = miner(70); startAction(s, 'mine_runic_ore'); let t = 0; while (!s.surge && t++ < 100000) tick(s);
+    check(seizeSurge(s) && s.surge!.empowered, 'a Vein Surge can be seized');
+    for (let i = 0; i < 60; i++) { const a = s.activity as any, p0 = a.progress; tick(s); if (a.progress < p0) break; }
+    check(s.surge === null || !s.surge.empowered, 'the seized surge is spent on the very next swing, not kept');
+    const r = miner(70); startAction(r, 'mine_runic_ore'); t = 0; while (!r.surge && t++ < 100000) tick(r); seizeSurge(r); check(deserialize(serialize(r)).surge === null, 'a reload clears a seized surge (no duplication)');
+    const o = miner(70); startAction(o, 'mine_runic_ore'); let emp = 0; ctx.offline = true; for (let i = 0; i < 60000; i++) { tick(o); if (o.surge?.empowered) emp++; } ctx.offline = false; check(emp === 0, 'nothing seizes a surge while away');
+    // a Surge Strike: ×4 damage, up to three ores, Winded or not
+    const k = miner(99); startAction(k, 'mine_copper_ore'); k.surge = { kind: 'vein', ticks: 20, empowered: true }; (k.activity as any).resting = true; k.stamina = 0; const d0 = (k.activity as any).done;
+    for (let i = 0; i < 4; i++) tick(k); check((k.activity as any).done - d0 === 3, 'a Surge Strike on Copper at 99 breaks three ores in one swing, even Winded'); }
+  { // the active gain in real ticks against the calculator: seize every surge and Catch Breath whenever allowed, vs leaving both
+    const play = (active: boolean, L: number, id: string, hall = false) => { const s = miner(L, { hall }); startAction(s, id); const x0 = s.skills.quarrying.xp; let got = 0;
+      for (let t = 0; t < 300000; t++) { tick(s); if (active) { if (s.surge && !s.surge.empowered) seizeSurge(s); if ((s.activity as any).resting && s.breathCd <= 0) catchBreath(s); } got += s.skills.quarrying.xp - x0; s.skills.quarrying.xp = x0; } return got; };
+    for (const [L, id, hall] of [[60, 'mine_cobalt_ore', false], [99, 'mine_aetherite_ore', false], [99, 'mine_aetherite_ore', true]] as const) {
+      const r = calcRock(id), g = play(true, L, id, hall) / play(false, L, id, hall), o = { ...QC.NONE, ...(hall ? QC.hallMods() : {}) } as any;
+      if (L >= 99) o.surgeFreqPct += 50;   // the cape is worn at 99
+      const c = QC.rate(L, r, QC.pickAt(L), o, true).xp / QC.rate(L, r, QC.pickAt(L), o).xp;
+      check(Math.abs(g / c - 1) < 0.02, `${r.name} at ${L}${hall ? ', full Hall' : ''}: active play gives ×${g.toFixed(3)} in real ticks, the calculator ×${c.toFixed(3)} (${((g / c - 1) * 100).toFixed(1)}%)`);
+    } }
+  // 8. deposits: geodes, runestones, shafts
+  { const n = 200000, s = newPlayer(1); s.rng = 3; addItem(s, 'geode', n); addItem(s, 'crystal_geode', n); const before = { ...s.vault };
+    for (let i = 0; i < n; i++) { openItem(s, 'geode'); openItem(s, 'crystal_geode'); }
+    for (const [id, table] of Object.entries(GEODES)) check(Math.abs(table.reduce((t, [, w]) => t + w, 0) - 1) < 1e-12, `${ITEMS[id].name}: the weights sum to 1`);
+    const got = (g: string) => (s.vault[g] ?? 0) - (before[g] ?? 0), total = ['topaz', 'moonstone', 'ruby', 'starlight_opal'].reduce((t, g) => t + got(g), 0);
+    check(total === 2 * n && count(s, 'geode') === 0, 'every geode opens to exactly one gem');
+    const ev = (id: string) => GEODES[id].reduce((t, [g, w]) => t + w * ITEMS[g].value, 0), gv = ['topaz', 'moonstone', 'ruby', 'starlight_opal'].reduce((t, g) => t + got(g) * ITEMS[g].value, 0) / n;
+    check(Math.abs(gv / (ev('geode') + ev('crystal_geode')) - 1) < 0.01 && Math.abs(ev('geode') - 478.8) < 0.01 && Math.abs(ev('crystal_geode') - 767.7) < 0.01, `geode values: ${ev('geode').toFixed(1)} and ${ev('crystal_geode').toFixed(1)} GC expected; opened ${gv.toFixed(0)} GC a pair`);
+    check(ITEMS.geode.noSell && ITEMS.crystal_geode.noSell && ITEMS.geode.category === 'misc' && ITEMS.geode.tab === 'materials' && ITEMS.geode.openOne === true, 'geodes are containers in Materials, never sold (they are multiplied by bonuses)');
+    const gs = geodeWeights(GEODES.geode, 20); check(Math.abs(gs.reduce((t, [, w]) => t + w, 0) - 1) < 1e-12 && gs[3][1] > GEODES.geode[3][1] * 1.19 && gs[0][1] < GEODES.geode[0][1], 'Gem Seeker 5 raises the rarer gems by 20% and takes it from Topaz');
+    const sh = miner(80); startAction(sh, 'mine_coal_shaft'); const c0 = count(sh, 'coal'), r0 = count(sh, 'runic_ore'); sh.stamina = 37;
+    for (let i = 0; i < 60000; i++) tick(sh); const ores = (sh.activity as any).done;
+    check(count(sh, 'coal') - c0 >= 3 * ores && Math.abs((count(sh, 'runic_ore') - r0) / ores - 0.25) < 0.03 && sh.stamina === 100 && !(sh.activity as any).resting, `Coal Shaft: 3 Coal a break (+ extra ore), Runic Ore on ${((count(sh, 'runic_ore') - r0) / ores * 100).toFixed(1)}% of breaks, no stamina used`);
+    const rs = miner(60), rh = miner(60, { hall: true }); check(Math.abs(ratesFor(rh, ACTIONS.mine_deep_runestone).itemsHr / ratesFor(rs, ACTIONS.mine_deep_runestone).itemsHr / (mineHit(rh, ACTIONS.mine_deep_runestone, collectMods(rh)) * mineEff(ACTIONS.mine_deep_runestone, collectMods(rh)) / (mineHit(rs, ACTIONS.mine_deep_runestone, collectMods(rs)) * mineEff(ACTIONS.mine_deep_runestone, collectMods(rs)))) - 1.25 * 1.03) < 0.002,
+      'Runestone Affinity 5: +25% Blank Runestones per break (on top of Ore Fortune 3)'); }
+  // 9. the Hall: 12 upgrades, 245 tokens, every rank measurable
+  { check(STONEWRIGHTS_HALL.upgrades.length === 12 && shopTotal(STONEWRIGHTS_HALL) === 245 && STONEWRIGHTS_HALL.upgrades.reduce((t, u) => t + u.max, 0) === 46 && STONEWRIGHTS_HALL.upgrades.every(u => u.max >= 3 && u.max <= 5),
+      "the Stonewright's Hall: 12 upgrades, 46 ranks, 245 tokens");
+    const per: Record<string, [string, number]> = { stonebreaker: ['mineDmgPct', 0.5], deep_penetration: ['minePen', 1], iron_endurance: ['staminaCostPct', 1.5], second_wind: ['staminaRegenPct', 1.5], critical_insight: ['mineCritPts', 0.5], shattering_force: ['mineCritDmgPct', 1],
+      ore_fortune: ['extraOrePct', 1], mineral_wisdom: ['quarryingXpPct', 0.2], vein_awareness: ['veinMult', 0.06], surge_mastery: ['surgeStrikeMult', 0.5], runestone_affinity: ['runestoneYieldPct', 5], gem_seeker: ['gemFindPct', 4] };
+    check(STONEWRIGHTS_HALL.upgrades.every(u => per[u.id] && per[u.id][0] === u.effect.key && Math.abs(per[u.id][1] - u.effect.per) < 1e-12), 'every upgrade has the approved key and value per rank (as the calculator\'s HALL)');
+    check(QC.HALL.every(h => { const u = STONEWRIGHTS_HALL.upgrades.find(x => x.id === h.id)!; return u && u.max === h.max && Math.abs(u.effect.per * (u.effect.key === 'veinMult' ? 100 : 1) - h.per) < 1e-12; }), 'the game\'s Hall and the calculator\'s are the same twelve rows');
+    // every rank changes a number the player can see
+    const measure = (id: string, rank: number) => { const s = miner(90); s.shop[id] = rank; const m = collectMods(s), a = ACTIONS.mine_sunforged_ore, r = ratesFor(s, a);
+      return [mineHit(s, a, m), mineHit(s, ACTIONS.mine_aetherite_ore, m), mineEff(a, m), r.xpHr, r.itemsHr, r.gcHr, ratesFor(s, ACTIONS.mine_deep_runestone).itemsHr, m.veinMult, m.surgeStrikeMult, geodeWeights(GEODES.crystal_geode, m.gemFindPct)[3][1]].join(); };
+    const dead = STONEWRIGHTS_HALL.upgrades.flatMap(u => Array.from({ length: u.max }, (_, i) => measure(u.id, i + 1) === measure(u.id, i) ? `${u.id} ${i + 1}` : '')).filter(Boolean);
+    check(dead.length === 0, `every one of the 46 ranks changes a preview number or the surge numbers${dead.length ? ' — not: ' + dead.join(', ') : ''}`); }
+  // 10. pickaxes and tempering: crafted only, sold freely, tempered from Cobalt
+  { const picks = ITEM_LIST.filter(i => i.tool?.slot === 'pickaxe');
+    check(picks.every(i => !canBuy(i)) && picks.length === 17, `no pickaxe can be bought (${picks.length}: 11 metals, 6 tempered)`);
+    const p = newPlayer(1); addItem(p, 'iron_pickaxe', 1); check(sell(p, 'iron_pickaxe', 1) > 0, 'an old pickaxe can still be sold');
+    check(METALS.every(m => { const r = ACTION_LIST.find(a => a.outputs?.[0]?.item === m.id + '_pickaxe')!; return r.skill === 'forging' && r.inputs!.some(i => i.item === m.id + '_bar' && i.qty === 2); }), 'every pickaxe is forged from two bars of its metal');
+    const tm = ['cobalt', 'runesteel', 'drakeforged', 'aetherium', 'sunforged', 'aetherite'], lv = [59, 69, 77, 83, 93, 99], hw = [10, 20, 30, 40, 50, 60];
+    check(tm.every((m, i) => { const t = ITEMS[m + '_pickaxe_tempered'], r = ACTION_LIST.find(a => a.outputs?.[0]?.item === t?.id); return t && r && r.level === lv[i] && t.tool!.temperDmgPct === 3 && t.tool!.mineDmg === ITEMS[m + '_pickaxe'].tool!.mineDmg && r.inputs!.some(x => x.item === 'heartwood' && x.qty === hw[i]) && r.inputs!.some(x => x.item === m + '_bar' && x.qty === 2) && r.inputs!.some(x => x.item === m + '_pickaxe'); }),
+      'six tempered pickaxes: Forging 59/69/77/83/93/99, 10–60 Heartwood, two bars and the pickaxe, +3% mining damage');
+    const a = miner(90), b = miner(90, { tempered: true }); check(Math.abs(mineParts(b, ACTIONS.mine_sunforged_ore, collectMods(b)).dmgPct - mineParts(a, ACTIONS.mine_sunforged_ore, collectMods(a)).dmgPct - 3) < 1e-9 && mineHit(b, ACTIONS.mine_sunforged_ore, collectMods(b)) > mineHit(a, ACTIONS.mine_sunforged_ore, collectMods(a)), 'tempering adds 3 points of mining damage (after resilience)');
+    check(['copper_ore', 'iron_ore', 'coal', 'mithryl_ore', 'adamantite_ore', 'cobalt_ore', 'runic_ore', 'aether_ore', 'sunforged_ore', 'aetherite_ore'].every(id => canBuy(ITEMS[id])) && METALS.every(m => canBuy(ITEMS[m.id + '_bar'])),
+      'the Exchange still sells every ore and every bar (the future restriction is not active)'); }
+  // 11. the skillcape: once on reaching 99, once for an old save already at 99, never twice
+  { const s = newPlayer(1); s.skills.quarrying.xp = XP_TABLE[98]; addXp(s, 'quarrying', XP_TABLE[99] - XP_TABLE[98] + 10, 1); addXp(s, 'quarrying', 1e6, 1);
+    check(count(s, 'quarrying_cape') === 1 && collectMods(s).veinMult === 0.5 && collectMods(s).extraOrePct === 5, 'reaching 99 gives the Skillcape of Quarrying once: +50% Vein Surge frequency, +5% extra ore');
+    const old = JSON.parse(fs.readFileSync(new URL('./fixtures/save_boss.json', import.meta.url), 'utf8')); old.skills.quarrying.xp = XP_TABLE[99];
+    const a = deserialize(JSON.stringify(old)); check(count(a, 'quarrying_cape') === 1, 'an old save already at Quarrying 99 receives the cape on load');
+    const b = deserialize(serialize(a)); check(count(b, 'quarrying_cape') === 1, 'and never again on later loads');
+    removeItem(a, 'quarrying_cape', 1); const c = deserialize(serialize(a)); check(count(c, 'quarrying_cape') === 0, 'a sold cape is not handed back');
+    const young = JSON.parse(fs.readFileSync(new URL('./fixtures/save_boss.json', import.meta.url), 'utf8')); check(count(deserialize(JSON.stringify(young)), 'quarrying_cape') === 0, 'below 99 there is no cape'); }
+  // 12. saves: an old mining save converts; mid-rock state reloads byte for byte; offline equals live
+  { const old = JSON.parse(fs.readFileSync(new URL('./fixtures/save_boss.json', import.meta.url), 'utf8')); old.skills.quarrying.xp = XP_TABLE[70]; old.toolbelt.pickaxe = 'runesteel_pickaxe'; old.activity = { kind: 'skill', actionId: 'mine_runic_ore', progress: 3.5, resting: false, done: 12 };
+    const s = deserialize(JSON.stringify(old)), a = s.activity as any;
+    check(a.actionId === 'mine_runic_ore' && a.progress === 0 && Math.abs(a.dmg - 0.5 * ACTIONS.mine_runic_ore.mine!.dur) < 1e-9 && a.done === 12 && s.breathCd === 0, 'an old save mid-ore keeps its share of the ore (3.5 of 7 old ticks → half the durability)');
+    s.aetherCache = true; backfillLog(s); const j = serialize(s); check(serialize(deserialize(j)) === j, 'it reloads byte for byte');
+    for (let i = 0; i < 777; i++) tick(s); const k = serialize(s); check(serialize(deserialize(k)) === k && typeof (deserialize(k).activity as any).dmg === 'number', 'mid-rock, Winded or fresh, with a cooldown running: reload is byte for byte');
+    const live = miner(80), away = miner(80); for (const x of [live, away]) { x.runic.rng = 5150; startAction(x, 'mine_aether_ore'); }
+    for (let i = 0; i < 72000; i++) tick(live); simulateOffline(away, 12 * 3600 * 1000); live.surge = away.surge = null;
+    const pick = (x: PlayerState) => JSON.stringify([x.skills.quarrying, x.vault, x.activity, x.stamina, x.breathCd, x.runic, x.rng, x.log]);
+    check(pick(live) === pick(away), `12 h of live mining and 12 h away end in the same state (${(live.activity as any).done} ores, ${live.runic.earned} tokens)`);
+    const w = miner(60); startAction(w, 'mine_cobalt_ore'); w.runic.ticks = 0; for (let i = 0; i < 6000; i++) tick(w); check(w.runic.ticks === 6000 % tokenRollTicks(), 'every mining tick, Winded included, counts toward Runic Tokens');
+    const b = miner(60); startAction(b, 'mine_cobalt_ore'); for (let i = 0; i < 7; i++) tick(b); const before = (b.activity as any).dmg; const r = deserialize(serialize(b)); check((r.activity as any).dmg === before && (r.activity as any).progress === (b.activity as any).progress, 'partial damage on the rock and the swing timer persist through a save'); }
 }
 
 console.log(failures ? `\n${failures} CHECK(S) FAILED` : '\nall checks passed');

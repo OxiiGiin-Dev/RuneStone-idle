@@ -14,7 +14,7 @@ const FEAST = 'feast_leviathan_sunfeast';
 
 /** Best hatchet (or other tool) usable at `level`: on a tier tie the later metal, which has more power. */
 export function bestTool(slot: 'hatchet' | 'pickaxe' | 'mattock' | 'rod' | 'harpoon' | 'pouch', level: number, tempered = false) {
-  const base = ITEM_LIST.filter(i => i.tool?.slot === slot && i.tool.level <= level && !i.tool.chancePct).sort((a, b) => b.tier - a.tier || b.tool!.level - a.tool!.level)[0]?.id ?? null;
+  const base = ITEM_LIST.filter(i => i.tool?.slot === slot && i.tool.level <= level && !i.tool.chancePct && !i.tool.temperDmgPct).sort((a, b) => b.tier - a.tier || b.tool!.level - a.tool!.level)[0]?.id ?? null;
   return tempered && base && ITEMS[base + '_tempered'] ? base + '_tempered' : base;
 }
 
@@ -25,7 +25,7 @@ export function bench(skill: SkillId, level: number, profile: Profile, o: BenchO
   s.skills[skill].xp = XP_TABLE[level];
   if (o.lodge) for (const u of FORESTERS_LODGE.upgrades) s.shop[u.id] = o.lodge === 'full' ? u.max : Math.floor(u.max / 2);
   if (o.draught) s.buffs.push({ id: o.draught, ticks: 1e9 });
-  for (const slot of ['hatchet', 'pickaxe', 'mattock', 'rod', 'harpoon', 'pouch'] as const) s.toolbelt[slot] = bestTool(slot, level, slot === 'hatchet' && !!o.tempered);
+  for (const slot of ['hatchet', 'pickaxe', 'mattock', 'rod', 'harpoon', 'pouch'] as const) s.toolbelt[slot] = bestTool(slot, level, (slot === 'hatchet' || slot === 'pickaxe') && !!o.tempered);
   if (profile !== 'bare' && level >= 40) {
     s.relics.unlocked = ['lectors_tome', 'prospector_lodestone', 'tally_stones'];
     s.relics.slotted = [...s.relics.unlocked];

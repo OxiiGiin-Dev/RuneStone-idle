@@ -3,13 +3,14 @@ import type {
   ActionDefinition, DropEntry, ItemDefinition, ItemId, ItemStack, RelicPower, RewardDefinition, StatMods,
   BuffDefinition, BuffId, Dice, ActionId, RelicPowerId, MilestoneDefinition, ToolSlot, FamiliarDefinition, FamiliarId, PerkDefinition, PerkId, SalvageProfile,
 } from '../types';
-import { BOSS_PARTS, BOSS_RECIPE_BONUS, disassemblyXpPerRoll, FAMILY, familyKey, MILESTONE_XP_PCT, RELIC_RESTORE_SHARE, SPEED, STAMINA, targetRate } from './pace';
+import { BOSS_PARTS, BOSS_RECIPE_BONUS, disassemblyXpPerRoll, FAMILY, familyKey, MILESTONE_XP_PCT, RELIC_RESTORE_SHARE, SPEED, targetRate } from './pace';
 import { SKILL_LIST } from './skills';
 import { BOSS_ROWS, REALMS } from './realms';
 import { grimy, HERB_IDS, RANCH_SHOP, SEEDS, SPECIES, unchecked, unf } from './ranch';
 import { GOODS, SET_SLOTS, SKY_TROPHY, SUPERIOR_SETS } from './skyport';
 import { casketId, CLUE_DROP, clueId, FORTUNATE, MEGA, SIGILS, TRAIL_TIERS } from './trails';
 import { FORESTRY, hatchetPower, treeConstant } from './forestry';
+import { durabilityOf, GEODES, MINE_SPECS, mineXp, PICKAXE_STATS, QUARRY } from './quarrying';
 
 /* ============================================================================
  * Item + recipe registries.
@@ -231,7 +232,8 @@ METALS.forEach(m => {
   forge('greaves', 'Greaves', 3, off(6), 'Armour', { category: 'armor', icon: 'legs', equip: { slot: 'legs', reqs: { bulwark: m.level }, ac: m.ac[2], armorStyle: 'melee' } });
   forge('cuirass', 'Cuirass', 5, off(8), 'Armour', { category: 'armor', icon: 'body', equip: { slot: 'body', reqs: { bulwark: m.level }, ac: m.ac[3], armorStyle: 'melee' } });
   forge('hatchet', 'Hatchet', 1, 1, 'Tools', { category: 'tool', icon: 'axe', tool: { slot: 'hatchet', skill: 'forestry', level: m.level, power: hatchetPower(m.level) } });
-  forge('pickaxe', 'Pickaxe', 2, 2, 'Tools', { category: 'tool', icon: 'pickaxe', tool: { slot: 'pickaxe', skill: 'quarrying', level: m.level } });
+  forge('pickaxe', 'Pickaxe', 2, 2, 'Tools', { category: 'tool', icon: 'pickaxe', tool: { slot: 'pickaxe', skill: 'quarrying', level: m.level, mineDmg: PICKAXE_STATS[m.id].dmg, minePen: PICKAXE_STATS[m.id].pen },
+    desc: `Mining damage ${PICKAXE_STATS[m.id].dmg} (rolls ${Math.round(QUARRY.roll[0] * PICKAXE_STATS[m.id].dmg)}–${Math.round(QUARRY.roll[1] * PICKAXE_STATS[m.id].dmg)}), penetration ${PICKAXE_STATS[m.id].pen}.` });
   forge('mattock', 'Mattock', 2, 3, 'Tools', { category: 'tool', icon: 'mattock', tool: { slot: 'mattock', skill: 'relicLore', level: m.level } });
   forge('harpoon', 'Harpoon', 2, 2, 'Tools', { category: 'tool', icon: 'harpoon', tool: { slot: 'harpoon', skill: 'angling', level: m.level, doublePct: 2.5 * t },
     desc: `Deep-sea and rift tackle. ${2.5 * t}% chance of a double catch.` });
@@ -255,6 +257,17 @@ for (const m of METALS) {
     tool: { ...base.tool!, chancePct: FORESTRY.temper.chancePct }, desc: `+${FORESTRY.temper.chancePct}% chop chance. Tempered with ${cost} Heartwood.` },
     { skill: 'forging', group: 'Tempering', level: Math.min(99, made.level + FORESTRY.temper.forgingOffset), xp: 1, ticks: 6,
       inputs: [one(base.id), one(m.id + '_bar', FORESTRY.temper.bars), one('heartwood', cost)], desc: `Base: ${base.name} · +${FORESTRY.temper.chancePct}% chop chance` });
+}
+// A tempered pickaxe: the same pickaxe with +QUARRY.temper.dmgPct mining damage (after the rock's resilience). Same Heartwood ladder, bars and Forging offset as a hatchet.
+for (const m of METALS) {
+  const cost = QUARRY.temper.costs[m.id];
+  if (!cost) continue;
+  // Forged at the same Forging level as the tempered hatchet of the metal (approved: 59/69/77/83/93/99).
+  const base = ITEMS[m.id + '_pickaxe'], hatchet = Object.values(ACTIONS).find(a => a.outputs?.[0].item === m.id + '_hatchet_tempered')!;
+  crafted({ id: m.id + '_pickaxe_tempered', name: 'Tempered ' + base.name, category: 'tool', tab: 'gear', tier: base.tier, icon: 'pickaxe', tint: m.tint,
+    tool: { ...base.tool!, temperDmgPct: QUARRY.temper.dmgPct }, desc: `${base.desc} +${QUARRY.temper.dmgPct}% mining damage. Tempered with ${cost} Heartwood.` },
+    { skill: 'forging', group: 'Tempering', level: hatchet.level, xp: 1, ticks: 6,
+      inputs: [one(base.id), one(m.id + '_bar', QUARRY.temper.bars), one('heartwood', cost)], desc: `Base: ${base.name} · +${QUARRY.temper.dmgPct}% mining damage` });
 }
 // Vines: no logs, more nests and resin; XP on FORESTRY.vine.share of the curve. Each uses its base tree's chance, calibrated at the vine's own level.
 const vine = (id: string, name: string, level: number, base: string, tint: string, desc: string) =>
@@ -530,7 +543,22 @@ item({ id: 'blank_runestone', name: 'Blank Runestone', category: 'rune', tab: 'm
 action({ id: 'mine_blank_runestone', skill: 'quarrying', group: 'Ore Seams', name: 'Runestone Vein', mode: 'gather', level: 1, xp: 10, ticks: 4,
   outputs: [one('blank_runestone')], toolSlot: 'pickaxe', icon: 'runestone', tint: '#B9C0C7', desc: 'Blank Runestones for Runecrafting' });
 action({ id: 'mine_deep_runestone', skill: 'quarrying', group: 'Ore Seams', name: 'Deep Runestone Seam', mode: 'gather', level: 40, xp: 60, ticks: 6,
-  outputs: [one('blank_runestone', 4)], toolSlot: 'pickaxe', icon: 'runestone', tint: '#D5DCE4', desc: 'Four Blank Runestones a swing' });
+  outputs: [one('blank_runestone', 4)], toolSlot: 'pickaxe', icon: 'runestone', tint: '#D5DCE4', desc: 'Four Blank Runestones a break' });
+
+// ------------------------------------------------------------ Quarrying: Geode Beds and Coal Shafts (data/quarrying.ts)
+for (const [id, name, tier, tint, desc] of [['geode', 'Geode', 4, '#B48EF7', 'A rough stone shell from a Geode Bed. Open it for one cut gem.'],
+  ['crystal_geode', 'Crystal Geode', 6, '#9EE7F2', 'A glittering shell from a Crystal Geode Bed. Open it for one cut gem, rarer ones more often.']] as const) {
+  const table = GEODES[id], ev = table.reduce((t, [g, w]) => t + w * ITEMS[g].value, 0);
+  item({ id, name, category: 'misc', tab: 'materials', tier, value: Math.floor(ev), icon: 'gem', tint, noSell: true, openOne: true, open: table.map(([g, w]) => drop(g, w)), desc });
+}
+action({ id: 'mine_geode_bed', skill: 'quarrying', group: 'Deposits', name: 'Geode Bed', mode: 'gather', level: 30, xp: 1, ticks: 4,
+  outputs: [one('geode')], toolSlot: 'pickaxe', icon: 'gem', tint: '#B48EF7', desc: 'Geodes, each holding one gem' });
+action({ id: 'mine_crystal_geode_bed', skill: 'quarrying', group: 'Deposits', name: 'Crystal Geode Bed', mode: 'gather', level: 70, xp: 1, ticks: 4,
+  outputs: [one('crystal_geode')], toolSlot: 'pickaxe', icon: 'gem', tint: '#9EE7F2', desc: 'Crystal Geodes, rarer gems more often' });
+action({ id: 'mine_coal_shaft', skill: 'quarrying', group: 'Deposits', name: 'Coal Shaft', mode: 'gather', level: 65, xp: 1, ticks: 4,
+  outputs: [one('coal', 3)], drops: [drop('runic_ore', 0.25)], toolSlot: 'pickaxe', icon: 'ore', tint: '#5B6068', desc: 'Three Coal a break, sometimes Runic Ore · no stamina' });
+action({ id: 'mine_abyssal_shaft', skill: 'quarrying', group: 'Deposits', name: 'Abyssal Shaft', mode: 'gather', level: 90, xp: 1, ticks: 4,
+  outputs: [one('coal', 3)], drops: [drop('sunforged_ore', 0.25)], toolSlot: 'pickaxe', icon: 'ore', tint: '#7A6FF0', desc: 'Three Coal a break, sometimes Sunforged Ore · no stamina' });
 
 /** One extra rune per stone for every 15 levels above the altar's requirement, to a
  *  ceiling of 6. Rune values are set so the best multiplier never beats the stone's price. */
@@ -783,13 +811,23 @@ export function paceActionsPerHour(a: ActionDefinition): number {
   const sp = SPEED[a.mode];
   const each = a.ticks / (sp ? Math.min(sp.max, sp.base + sp.perTier * toolTierAt(a.toolSlot, a.level)) : 1);
   let n = 6000 / each;
-  if (a.skill === 'quarrying') { const work = Math.floor(STAMINA.max / STAMINA.cost) * each; n *= work / (work + STAMINA.max / STAMINA.regen); }
   if (a.mode === 'imbue') n *= 2 + pouchBatchAt(a.level);
   if (a.burn) n *= 1 - a.burn.atReq / 2;      // rations are paced for a cook halfway out of the burn range
   return n;
 }
 const tenth = (x: number) => Math.max(0.1, Math.round(x * 10) / 10);
+// Quarrying: every mining method gets its damage-model row (data/quarrying.ts): a swing every QUARRY.swingTicks, durability set from the own-level hit.
+export const METAL_LEVELS: Record<string, number> = Object.fromEntries(METALS.map(m => [m.id, m.level]));
 for (const a of Object.values(ACTIONS)) {
+  const spec = MINE_SPECS[a.id];
+  if (!spec) continue;
+  const legacyTicks = a.ticks;
+  a.ticks = QUARRY.swingTicks;
+  a.mine = { hard: spec.hard, share: spec.share * QUARRY.shareScale, kind: spec.kind, dur: 1, swings: spec.swings, legacyTicks };
+  a.mine.dur = durabilityOf(a, METAL_LEVELS);
+}
+for (const a of Object.values(ACTIONS)) {
+  if (a.mine) { a.xp = tenth(mineXp(a, METAL_LEVELS)); continue; }   // priced on the damage model, not the tick-timer family
   const fam = FAMILY[familyKey(a)];
   if (!fam || a.mode === 'restore') continue;
   const bonus = a.inputs?.some(i => BOSS_PARTS.includes(i.item)) ? BOSS_RECIPE_BONUS : 1;
@@ -804,7 +842,10 @@ for (const a of Object.values(ACTIONS)) {
 }
 
 item({ id: 'forestry_cape', name: 'Skillcape of Forestry', category: 'trophy', tab: 'relics', tier: 8, value: 9900, icon: 'cape', tint: '#7FB069', desc: 'Awarded at Forestry 99. Its perk is always active.' });
+item({ id: 'quarrying_cape', name: 'Skillcape of Quarrying', category: 'trophy', tab: 'relics', tier: 8, value: 9900, icon: 'cape', tint: '#B9C0C7', desc: 'Awarded at Quarrying 99. Its perk is always active.' });
 MILESTONES.push(
+  // Quarrying likewise: no automatic 25/50/75 milestones (the Stonewright's Hall replaces them); the cape stays.
+  { id: 'quarrying_99', skill: 'quarrying', level: 99, name: 'Skillcape of Quarrying', desc: 'Vein Surges start 50% more often, and a 5% chance of an extra ore.', mods: { veinMult: 0.5, extraOrePct: 5 }, cape: 'quarrying_cape' },
   // Forestry has no automatic 25/50/75 milestones: its permanent upgrades are bought in the Forester's Lodge (data/shops.ts). The cape stays.
   { id: 'forestry_99', skill: 'forestry', level: 99, name: 'Skillcape of Forestry', desc: 'Felling Focus starts 50% more often, and a 5% chance of an extra log.', mods: { fellingMult: 0.5, extraLogPct: 5 }, cape: 'forestry_cape' },
 );

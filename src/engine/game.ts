@@ -8,7 +8,8 @@ import {
   STAMINA_MAX, TICK_MS, toast, vlvl,
 } from './core';
 import { combatTick, drinkPotion, eatFood, endCombat } from './combat';
-import { forestryTick, skillTick } from './skilling';
+import { forestryTick, miningNow, skillTick } from './skilling';
+import { geodeWeights, QUARRY } from '../data/quarrying';
 import { FORESTRY, groveWindow } from '../data/forestry';
 import { migrateIds } from './migrate';
 import { backfillLog, checkCapes } from './codex';
@@ -37,7 +38,8 @@ function tickWorld(s: PlayerState) {
   s.tick++;
   if (s.buffs.length) s.buffs = s.buffs.filter(b => --b.ticks > 0);
   if (s.warmth.ticks > 0 && --s.warmth.ticks <= 0) s.warmth.pct = 0;
-  if (s.surge && --s.surge.ticks <= 0) s.surge = null;
+  if (s.breathCd > 0) s.breathCd--;
+  if (s.surge && !(s.surge.kind === 'vein' && s.surge.empowered && miningNow(s)) && --s.surge.ticks <= 0) s.surge = null;   // a seized Vein Surge waits for the next swing
   forestryTick(s, 1);   // felled ancient grove trees regrow whatever the player is doing
   if (s.familiar && --s.familiar.ticks <= 0) renewFamiliar(s);
   if (s.machine.mode !== 'off') machineRun(s, 1);
@@ -56,7 +58,7 @@ function tickWorld(s: PlayerState) {
   // Out of combat: recover 1% HP per tick and catch your breath.
   if (s.hp < cap) s.hp = Math.min(cap, s.hp + Math.max(1, Math.floor(cap / 100)));
   if (a?.kind === 'skill') skillTick(s, a);
-  if (s.stamina < STAMINA_MAX && !(a?.kind === 'skill' && ACTIONS[a.actionId]?.skill === 'quarrying')) s.stamina = Math.min(STAMINA_MAX, s.stamina + 2);
+  if (s.stamina < STAMINA_MAX && !(a?.kind === 'skill' && ACTIONS[a.actionId]?.mine)) s.stamina = Math.min(STAMINA_MAX, s.stamina + 2);
 }
 
 // ============================================================ familiars
@@ -141,6 +143,7 @@ export function simulateOffline(s: PlayerState, awayMs: number): OfflineSummary 
     if (s.familiar && (s.familiar.ticks -= rest) <= 0) s.familiar = null;
     s.hp = maxHp(s);
     s.stamina = STAMINA_MAX;
+    s.breathCd = Math.max(0, s.breathCd - rest);
   }
 
   for (const id of LIVE_SKILLS) {
@@ -230,6 +233,14 @@ export function openItem(s: PlayerState, id: ItemId): string[] {
   if (!it?.open || !removeItem(s, id, 1)) return [];
   const got: string[] = [];
   if (it.openGc) { const gc = randInt(s, it.openGc[0], it.openGc[1]); s.gc += gc; got.push(gc.toLocaleString() + ' GC'); }
+  if (it.openOne) {
+    // One find, picked by weight (a geode). Gem Seeker raises every entry but the first (data/quarrying.ts geodeWeights).
+    const table = geodeWeights(it.open.map(d => [d.item, d.chance] as [string, number]), collectMods(s).gemFindPct);
+    let r = rand(s), pick = table[table.length - 1][0];
+    for (const [item, w] of table) { if (r < w) { pick = item; break; } r -= w; }
+    addItem(s, pick, 1);
+    return [ITEMS[pick].name];
+  }
   for (const d of it.open) {
     if (rand(s) >= d.chance) continue;
     const qty = randInt(s, d.min, d.max);
@@ -403,6 +414,7 @@ export function deserialize(json: string): PlayerState {
   } else grantAetherCache(s);
   s.focus = Math.max(0, Math.min(100, num(raw.focus, 0)));
   s.stamina = Math.max(0, Math.min(STAMINA_MAX, num(raw.stamina, STAMINA_MAX)));
+  s.breathCd = Math.max(0, Math.min(QUARRY.stamina.catchCooldown, Math.floor(num(raw.breathCd, 0))));
   s.buffs = Array.isArray(raw.buffs) ? raw.buffs.filter((b: any) => b && BUFFS[b.id] && b.ticks > 0) : [];
   s.warmth = { ticks: Math.max(0, num(raw.warmth?.ticks, 0)), pct: Math.max(0, Math.min(6, num(raw.warmth?.pct, 0))) };
   s.surge = null;
@@ -444,9 +456,17 @@ export function deserialize(json: string): PlayerState {
   // The Forestry cape came with the Forestry rebuild: a save from before it (no `gather`) that is already at Forestry 99 gets it once.
   // The Collection Log entry is a second guard, so a cape that was sold is never handed out again.
   if (!raw.gather) for (const m of MILESTONES) if (m.cape === 'forestry_cape' && lvl(s, m.skill) >= m.level && !s.log[m.cape]) addItem(s, m.cape, 1);
+  // The Quarrying cape came with the Quarrying rebuild: a save from before it (no `breathCd`) that is already at Quarrying 99 gets it once, guarded by the Collection Log as well.
+  if (raw.breathCd === undefined) for (const m of MILESTONES) if (m.cape === 'quarrying_cape' && lvl(s, m.skill) >= m.level && !s.log[m.cape]) addItem(s, m.cape, 1);
   checkCapes(s);
   const a = raw.activity;
-  if (a?.kind === 'skill' && ACTIONS[a.actionId]) s.activity = { kind: 'skill', actionId: a.actionId, progress: ACTIONS[a.actionId].chop ? Math.max(0, Math.min(FORESTRY.attemptTicks - 1, Math.floor(num(a.progress, 0)))) : num(a.progress, 0), resting: !!a.resting, done: num(a.done, 0) };
+  const mine = ACTIONS[a?.actionId]?.mine;
+  if (a?.kind === 'skill' && mine) {
+    // A pre-rebuild save's progress was ticks of the old timer: it becomes the same share of the rock's durability. Swing progress is 0–3 ticks.
+    const dmg = typeof a.dmg === 'number' ? num(a.dmg, 0) : Math.max(0, Math.min(1, num(a.progress, 0) / mine.legacyTicks)) * mine.dur;
+    s.activity = { kind: 'skill', actionId: a.actionId, progress: typeof a.dmg === 'number' ? Math.max(0, Math.min(QUARRY.swingTicks - 1, Math.floor(num(a.progress, 0)))) : 0,
+      resting: !!a.resting, done: num(a.done, 0), dmg: Math.max(0, Math.min(mine.dur - 1, dmg)) };
+  } else if (a?.kind === 'skill' && ACTIONS[a.actionId]) s.activity = { kind: 'skill', actionId: a.actionId, progress: ACTIONS[a.actionId].chop ? Math.max(0, Math.min(FORESTRY.attemptTicks - 1, Math.floor(num(a.progress, 0)))) : num(a.progress, 0), resting: !!a.resting, done: num(a.done, 0) };
   else if (a?.kind === 'combat' && MONSTERS[a.monsterId]) {
     const mon = MONSTERS[a.monsterId];
     s.activity = { kind: 'combat', monsterId: a.monsterId, enemyHp: Math.max(1, Math.min(mon.maxHp, num(a.enemyHp, mon.maxHp))), turnTimer: Math.max(1, num(a.turnTimer, 4)),

@@ -134,6 +134,30 @@ export interface StatMods {
   groveExtraLogPct?: number;
   /** Forestry: XP percent from ancient grove trees only (added to the skill's other XP percentages, not multiplied). */
   groveXpPct?: number;
+  /** Quarrying: mining damage percent (Stonebreaker; added to the damage pool after resilience). */
+  mineDmgPct?: number;
+  /** Quarrying: penetration points added to the pickaxe's (Deep Penetration). */
+  minePen?: number;
+  /** Quarrying: critical chance points (Critical Insight; added before the cap). */
+  mineCritPts?: number;
+  /** Quarrying: critical damage points of the swing (Shattering Force; added to the +50%). */
+  mineCritDmgPct?: number;
+  /** Quarrying: stamina cost reduction percent (Iron Endurance). */
+  staminaCostPct?: number;
+  /** Quarrying: stamina regeneration percent, fresh and Winded (Second Wind). */
+  staminaRegenPct?: number;
+  /** Quarrying: added to the Vein Surge frequency multiplier (Vein Awareness, the cape). */
+  veinMult?: number;
+  /** Quarrying: added to the Surge Strike damage multiplier (Surge Mastery). Separate from surgeMult, which is a frequency. */
+  surgeStrikeMult?: number;
+  /** Quarrying: extra-ore chance points (Ore Fortune, the cape); shares the extra-gather roll and its cap. */
+  extraOrePct?: number;
+  /** Quarrying: Quarrying XP percent (Mineral Wisdom). */
+  quarryingXpPct?: number;
+  /** Quarrying: extra Blank Runestones from Runestone Deposits, percent (Runestone Affinity). */
+  runestoneYieldPct?: number;
+  /** Quarrying: relative gem-find chance and geode rare weights, percent (Gem Seeker). */
+  gemFindPct?: number;
   /** Forestry: a seized Felling Focus gives this much more XP (percent, relative). */
   focusXpPct?: number;
   /** Forestry: vines turn up Runic Nests this much more often (percent, relative, added to `nestPct`). */
@@ -230,7 +254,7 @@ export interface ItemDefinition {
   /** doublePct: chance of a second catch (Angling tackle). */
   /** batch: extra Blank Runestones imbued per action (Runic Pouches). */
   /** `power`: a hatchet's cutting power (Forestry). `chancePct`: a tempered tool's chop-chance bonus. */
-  tool?: { slot: ToolSlot; skill: SkillId; level: number; doublePct?: number; batch?: number; power?: number; chancePct?: number };
+  tool?: { slot: ToolSlot; skill: SkillId; level: number; doublePct?: number; batch?: number; power?: number; chancePct?: number; mineDmg?: number; minePen?: number; temperDmgPct?: number };
   ward?: WardKind;
   /** A Charge Cell: Aetheric Charge added when loaded into the pack. */
   charge?: number;
@@ -247,6 +271,8 @@ export interface ItemDefinition {
   doses?: number;
   /** Openable container (Runic Nest, Sunken Casket). */
   open?: DropEntry[];
+  /** Opening gives exactly one entry of `open`, picked by its `chance` as a weight (the weights sum to 1), instead of rolling each. */
+  openOne?: boolean;
   /** Gold Crowns found inside an openable container. */
   openGc?: [number, number];
   /** Sold by the Astral Exchange (at a markup). */
@@ -289,6 +315,9 @@ export interface ActionDefinition {
   /** Forestry chop model (data/forestry.ts): `pi` chance per attempt at the requirement with that level's best hatchet, `c` the tree constant,
    *  `share` the method's share of the pace curve, `vine` banks no logs, `grove` is an ancient grove cut in a circuit, falling back to `understory`. */
   chop?: { pi: number; c: number; share?: number; vine?: true; grove?: { understory: ActionId } };
+  /** Quarrying damage model (data/quarrying.ts): a swing every QUARRY.swingTicks deals damage; an ore breaks at `dur`. `share` is the full share of the
+   *  gathering pace curve; `swings` overrides the own-level swings-per-ore target; `legacyTicks` converts a pre-rework save's progress. */
+  mine?: { hard: number; share: number; kind: 'seam' | 'runestone' | 'geode' | 'shaft'; dur: number; swings?: number; legacyTicks: number };
   /** Workflow: for an input that can be made by an earlier step (Apothecary: wash → infuse → mix), the actions that make it. A running batch works through them itself. */
   chain?: Record<ItemId, ActionId[]>;
   icon: IconId;
@@ -478,7 +507,8 @@ export interface MilestoneDefinition {
 export interface RewardDefinition { id: string; item: ItemId; qty: number; marks: number; }
 
 // -------------------------------------------------------------- player state
-export interface SkillActivity { kind: 'skill'; actionId: ActionId; progress: number; resting: boolean; done: number; }
+/** `resting`: Quarrying is Winded (mining continues at reduced damage until stamina is full). `dmg`: damage dealt to the current rock (mining actions only). */
+export interface SkillActivity { kind: 'skill'; actionId: ActionId; progress: number; resting: boolean; done: number; dmg?: number; }
 
 export interface CombatActivity {
   kind: 'combat';
@@ -582,6 +612,8 @@ export interface PlayerState {
   hp: number;
   focus: number;
   stamina: number;
+  /** Ticks until Catch Breath can be used again. */
+  breathCd: number;
   activity: Activity | null;
   buffs: ActiveBuff[];
   warmth: { ticks: number; pct: number };

@@ -39,7 +39,22 @@ export const FORESTERS_LODGE: ShopDefinition = { skill: 'forestry', name: SHOP_N
   up('heartwood_instinct', 'Heartwood Instinct', 5, eff('heartwoodPct', 4, 1, '%', 'relative', 'Heartwood discovery chance'), 'You can feel where the heart of the tree lies.'),
 ] };
 
-export const SHOPS: ShopDefinition[] = [FORESTERS_LODGE];
+export const STONEWRIGHTS_HALL: ShopDefinition = { skill: 'quarrying', name: SHOP_NAMES.quarrying, upgrades: [
+  up('stonebreaker', 'Stonebreaker', 3, eff('mineDmgPct', 0.5, 1, '%', 'points', 'mining damage'), 'Every swing lands a little harder. Applied after the rock\'s resilience.'),
+  up('deep_penetration', 'Deep Penetration', 5, eff('minePen', 1, 1, ' points', 'points', 'penetration'), 'Your pickaxe bites deeper into hard rock.'),
+  up('iron_endurance', 'Iron Endurance', 3, eff('staminaCostPct', 1.5, 1, '%', 'relative', 'less stamina per swing'), 'You waste less effort on each blow.'),
+  up('second_wind', 'Second Wind', 3, eff('staminaRegenPct', 1.5, 1, '%', 'relative', 'stamina regeneration, fresh and Winded'), 'You get your breath back sooner.'),
+  up('critical_insight', 'Critical Insight', 3, eff('mineCritPts', 0.5, 1, ' points', 'points', 'critical strike chance'), 'You see the fault line before you strike. Counts toward the 35% cap.'),
+  up('shattering_force', 'Shattering Force', 5, eff('mineCritDmgPct', 1, 1, '%', 'points', 'critical strike damage'), 'A critical blow splits more of the rock.'),
+  up('ore_fortune', 'Ore Fortune', 3, eff('extraOrePct', 1, 1, '%', 'points', 'chance of an extra ore'), 'Now and then a rock gives more.'),
+  up('mineral_wisdom', 'Mineral Wisdom', 5, eff('quarryingXpPct', 0.2, 1, '%', 'points', 'Quarrying XP'), 'What the stone teaches stays taught.'),
+  up('vein_awareness', 'Vein Awareness', 3, eff('veinMult', 0.06, 100, '%', 'relative', 'Vein Surge frequency'), 'You hear a vein open before you see it.'),
+  up('surge_mastery', 'Surge Mastery', 3, eff('surgeStrikeMult', 0.5, 100, '%', 'points', 'of a swing added to a Surge Strike'), 'A seized Vein Surge strikes harder.'),
+  up('runestone_affinity', 'Runestone Affinity', 5, eff('runestoneYieldPct', 5, 1, '%', 'relative', 'Blank Runestones from Runestone Deposits'), 'Essence-stone comes away in bigger pieces.'),
+  up('gem_seeker', 'Gem Seeker', 5, eff('gemFindPct', 4, 1, '%', 'relative', 'gem chance from ore, and rarer gems in geodes'), 'You know where the gems hide.'),
+] };
+
+export const SHOPS: ShopDefinition[] = [FORESTERS_LODGE, STONEWRIGHTS_HALL];
 /** Upgrades taken out of a shop: a save that bought ranks in one gets every token back (engine/game.ts deserialize). Id → cost of each rank. */
 export const RETIRED_UPGRADES: Record<string, number[]> = { ancient_endurance: [1, 3, 6], grove_renewal: [1, 3, 6] };
 export const shopOf = (skill: string) => SHOPS.find(s => s.skill === skill);
