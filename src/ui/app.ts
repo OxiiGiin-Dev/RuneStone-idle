@@ -1,7 +1,7 @@
 import type { ActionDefinition, CombatEntity, CombatStyle, EquipSlot, ItemDefinition, GameEvent, OfflineSummary, PlayerState, SkillId, ToolSlot } from '../types';
 import { BOSS_GATED, COMBAT_SKILL_IDS, RELIC_RESTORE_SHARE, OFFLINE_SIPHON_TAPER } from '../data/pace';
 import { ABILITIES, ABILITY_LIST, BAR_SLOTS } from '../data/abilities';
-import { ACTIONS, actionsFor, BUFFS, CHARGE_CAP, VESSELS, FAMILIAR_LIST, FAMILIARS, ITEM_LIST, ITEMS, MILESTONES, PERK_LIST, PERKS, RELIC_POWERS, REWARDS, SALVAGE, SIPHON_XP } from '../data/content';
+import { ACTIONS, actionsFor, BUFFS, canBuy, CHARGE_CAP, VESSELS, FAMILIAR_LIST, FAMILIARS, ITEM_LIST, ITEMS, MILESTONES, PERK_LIST, PERKS, RELIC_POWERS, REWARDS, SALVAGE, SIPHON_XP } from '../data/content';
 import { BOSSES, CREATURES, MONSTERS } from '../data/monsters';
 import { BESTIARY, BLESSING, INTEL, intelRank, LOG_TABS, LOG_TOTAL, MASTERY, oddsText } from '../data/codex';
 import { FAMILIES, REALM, REALMS, SUPERIOR } from '../data/realms';
@@ -35,7 +35,8 @@ import {
   activityLabel, buy, buyPrice, buyReward, consume, deserialize, dismiss, equip, familiarTicks, migrationNotes, moveBar, openItem, sell, sellPrice, serialize,
   simulateOffline, slotRelic, stopActivity, summon, tick, toggleBar, unequip, unslotRelic,
 } from '../engine/game';
-import { actionSpeed, blocker, catchBreath, chainBlocker, chainRates, stepFor, ratesFor, runeBatch, runeMult, salvagePreview, seizeSurge, startAction } from '../engine/skilling';
+import { FORESTRY, groveRegrow, groveTrees, groveUptime } from '../data/forestry';
+import { actionSpeed, blocker, catchBreath, chainBlocker, chainRates, chopBonus, chopChance, groveStanding, stepFor, ratesFor, runeBatch, runeMult, salvagePreview, seizeSurge, startAction } from '../engine/skilling';
 import { CREST, icon } from './icons';
 import { close as closeInspect, initInspect, inspecting, sync as syncInspect, toggle as toggleInspect } from './inspect';
 import { itemCard, monsterCard } from './inspectCards';
@@ -319,15 +320,19 @@ function liveSkill(skill: SkillId) {
       <button class="btn" data-act="breath" ${mine ? '' : 'disabled'}>Catch breath</button></div>
       ${vein ? `<div class="meter surge">${icon('gem', '#38BDF8')}<div><b>Vein Surge!</b><small>A rich seam is glowing — ${clock(S.surge!.ticks)} left. Strike it for five ores at once.</small></div><button class="btn cyan" data-act="surge">Strike the vein</button></div>` : ''}`;
   }
+  if (skill === 'forestry') {
+    const h = S.toolbelt.hatchet ? ITEMS[S.toolbelt.hatchet] : null, mods = collectMods(S), b = h ? Math.min(FORESTRY.chanceBonusCap, chopBonus(S, ACTIONS.chop_ash, mods)) : 0;
+    extra = `<div class="meter">${icon('axe', '#7FB069')}<div><b>${h ? `${h.name} <span class="dim">· power ${fmt(h.tool!.power ?? 0)}${h.tool!.chancePct ? ` · tempered +${h.tool!.chancePct}%` : ''}</span>` : '<span class="neg">No hatchet</span>'}</b><small>Every ${(FORESTRY.attemptTicks * 0.6).toFixed(1)} s you swing and roll the tree's chop chance: a better hatchet and a higher level raise it, up to about 1.3× the tree's chance at its requirement. Bonuses on top: <b>+${b.toFixed(0)}%</b> of ${FORESTRY.chanceBonusCap}% max. Hatchets are made at Forging.</small></div></div>`;
+  }
   if (skill === 'forestry' && S.surge?.kind === 'felling') {
     const sg = S.surge;
-    extra = `<div class="meter surge">${icon('axe', '#38BDF8')}<div><b>Felling Focus${sg.empowered ? ' — empowered' : ''}</b><small>${sg.empowered ? 'Double logs and XP' : '+25% felling speed'} for ${clock(sg.ticks)}.${sg.empowered ? '' : ' Seize it to double your logs and XP.'}</small></div>${sg.empowered ? '' : '<button class="btn cyan" data-act="surge">Seize the moment</button>'}</div>`;
+    extra += `<div class="meter surge">${icon('axe', '#38BDF8')}<div><b>Felling Focus${sg.empowered ? ' — empowered' : ''}</b><small>${sg.empowered ? 'Double logs and XP' : `+${Math.round((FORESTRY.focus.mult - 1) * 100)}% chop chance`} for ${clock(sg.ticks)}.${sg.empowered ? '' : ' Seize it to double your logs and XP.'}</small></div>${sg.empowered ? '' : '<button class="btn cyan" data-act="surge">Seize the moment</button>'}</div>`;
   }
   if (skill === 'angling') {
     const rod = S.toolbelt.rod ? ITEMS[S.toolbelt.rod] : null, harp = S.toolbelt.harpoon ? ITEMS[S.toolbelt.harpoon] : null;
     const bait = S.bait ? ITEMS[S.bait] : null, n = bait ? count(S, bait.id) : 0;
     const tk = (it: ItemDefinition | null, none: string) => (it ? `${it.name} <span class="dim">(${it.tool!.doublePct}% double catch)</span>` : `<span class="neg">${none}</span>`);
-    extra = `<div class="meter">${icon('rod', '#5FA8D3')}<div><b>${tk(rod, 'No rod')} · ${tk(harp, 'No harpoon')}</b><small>Better tackle fishes faster and lands more double catches. Rods come from Artificing, harpoons from Forging, and the Exchange sells both. Deep-sea and leviathan spots need a harpoon.</small></div></div>
+    extra = `<div class="meter">${icon('rod', '#5FA8D3')}<div><b>${tk(rod, 'No rod')} · ${tk(harp, 'No harpoon')}</b><small>Better tackle fishes faster and lands more double catches. Rods are made at Artificing and harpoons at Forging; the Exchange buys old tackle but does not sell it. Deep-sea and leviathan spots need a harpoon.</small></div></div>
       <div class="meter">${icon('bait', bait?.tint ?? '#B08968')}<div><b>Bait: ${bait ? `${bait.name} ×${fmt(n)}` : 'none'}</b><small>${bait ? (n ? bait.desc : 'You have run out. Buy or craft more, or choose another bait from the vault.') : 'Optional. Marsh Grubs fish faster, Silvered Spinners double up, Pearl Lures find more caskets. Choose one from the vault.'}</small></div>
       ${bait ? '<button class="btn" data-act="unbait">Remove</button>' : `<button class="btn" data-act="grubs" ${S.gc < 300 ? 'disabled' : ''}>Buy 100 grubs · 300 GC</button>`}</div>`;
   }
@@ -445,10 +450,20 @@ function actionCard(def: ActionDefinition) {
   return `<div class="act${on ? ' on' : ''}${locked ? ' locked' : ''}">
     <div class="act-ic">${icon(def.icon, locked ? '#5B6068' : def.tint)}</div>
     <div class="act-m"><div class="act-n">${def.name}${def.mode === 'disassemble' ? `<span class="lvl">tier ${ITEMS[def.inputs![0].item].tier}</span>` : `<span class="lvl">Lv ${def.level}</span>`}</div>
-      <div class="act-s">${locked ? `Unlocks at ${SKILLS[def.skill].name} ${def.level}` : `<span class="rt" data-k="xp"><b class="cy">${compact(flow ? flow.xpHr : r!.xpHr)}</b> XP/hr</span> · <span class="rt" data-k="items"><b>${fmt(Math.round(flow ? flow.perHour : r!.itemsHr))}</b> items/hr</span> · <span class="rt" data-k="gc"><b class="${r!.gcHr < 0 ? 'neg' : 'gd'}">${r!.gcHr < 0 ? '−' : ''}${compact(Math.abs(r!.gcHr))}</b> GC/hr</span> · <span class="rt" data-k="time">${r!.seconds.toFixed(1)} s, ${xpf(def.xp)} XP each</span>`}${def.multi && !locked ? (() => { const m = runeMult(S, def); return ` · <span class="ok">${m} rune${m > 1 ? 's' : ''} per stone</span>${m < def.multi!.max && def.level + m * def.multi!.every <= MAX_LEVEL ? `, ${m + 1} at level ${def.level + m * def.multi!.every}` : ''}`; })() : ''}${def.burn && !locked ? ` · <span class="${r!.burn > 0 ? 'neg' : 'ok'}">${r!.burn > 0 ? `burns ${(r!.burn * 100).toFixed(0)}%` : 'never burns'}</span>` : ''}${def.desc && !locked ? ` · ${def.desc}` : ''}</div>
+      <div class="act-s">${locked ? `Unlocks at ${SKILLS[def.skill].name} ${def.level}` : `<span class="rt" data-k="xp"><b class="cy">${compact(flow ? flow.xpHr : r!.xpHr)}</b> XP/hr</span> · <span class="rt" data-k="items"><b>${fmt(Math.round(flow ? flow.perHour : r!.itemsHr))}</b> items/hr</span> · <span class="rt" data-k="gc"><b class="${r!.gcHr < 0 ? 'neg' : 'gd'}">${r!.gcHr < 0 ? '−' : ''}${compact(Math.abs(r!.gcHr))}</b> GC/hr</span> · <span class="rt" data-k="time">${def.chop ? `${Math.round(chopChance(S, def, collectMods(S), false) * 100)}% chance a swing · ${r!.seconds.toFixed(1)} s a log` : `${r!.seconds.toFixed(1)} s`}, ${xpf(def.xp)} XP each</span>`}${def.multi && !locked ? (() => { const m = runeMult(S, def); return ` · <span class="ok">${m} rune${m > 1 ? 's' : ''} per stone</span>${m < def.multi!.max && def.level + m * def.multi!.every <= MAX_LEVEL ? `, ${m + 1} at level ${def.level + m * def.multi!.every}` : ''}`; })() : ''}${def.burn && !locked ? ` · <span class="${r!.burn > 0 ? 'neg' : 'ok'}">${r!.burn > 0 ? `burns ${(r!.burn * 100).toFixed(0)}%` : 'never burns'}</span>` : ''}${def.desc && !locked ? ` · ${def.desc}` : ''}</div>
+      ${def.chop?.grove && !locked ? groveLine(def, on) : ''}
       ${flow ? `<div class="act-s dim">Rates are for the whole workflow, from grimy herbs${on && stepFor(S, def) !== def ? ` · <span class="cy">now: ${stepFor(S, def).name}</span>` : ''}</div>` : ''}
       ${!locked && (ins || outs) ? `<div class="ios">${ins}${ins && outs ? '<span class="arr">→</span>' : ''}${outs}</div>` : ''}</div>
     ${locked ? `<span class="lockic">${icon('lock')}</span>` : on ? `<span class="tag gold running" title="Running. Stop it from the bar at the top.">${icon('clock')}Running${a.kind === 'skill' ? ` · ${a.done}` : ''}</span>` : `<button class="btn gold" data-act="start" data-id="${def.id}" ${why ? 'disabled title="' + why + '"' : ''}>${def.mode === 'gather' || def.mode === 'forage' || def.mode === 'excavate' ? 'Start' : def.mode === 'cook' ? 'Cook' : def.mode === 'imbue' ? 'Imbue' : def.mode === 'disassemble' ? 'Break down' : def.skill === 'soulbinding' ? 'Bind' : 'Make'}</button>`}</div>`;
+}
+
+/** Status of an ancient grove circuit: the tree being cut, regrowth, uptime and Heartwood. */
+function groveLine(def: ActionDefinition, on: boolean) {
+  const L = lvl(S, 'forestry'), n = groveTrees(L), R = groveRegrow(collectMods(S).groveRegrowPct), st = S.gather.forestry.groves[def.id];
+  const i = groveStanding(S, def), under = ACTIONS[def.chop!.grove!.understory];
+  const regrowing = st ? st.trees.slice(0, n).filter(t => t.regrow > 0).map(t => t.regrow) : [];
+  const now = !on ? '' : i < 0 ? `Cutting the ${under.name} understory · next grove tree in ${clock(Math.min(...regrowing))}` : `Grove tree ${i + 1} of ${n} · ${clock(FORESTRY.grove.window - (st?.trees[i].cut ?? 0))} left${regrowing.length ? ` · next regrows in ${clock(Math.min(...regrowing))}` : ''}`;
+  return `<div class="act-s dim">${now ? `<span class="cy">${now}</span> · ` : ''}${n} grove tree${n > 1 ? 's' : ''} in the circuit${n < 3 ? ` (${n + 1} at Forestry ${FORESTRY.grove.circuit[n][0]})` : ''}, each cut ${clock(FORESTRY.grove.window)} then regrowing ${clock(R)}: grove trees ${Math.round(groveUptime(n, R) * 100)}% of the time, ${under.name} the rest · Heartwood 1 in ${Math.round(1 / FORESTRY.grove.heartwoodChance)} grove logs</div>`;
 }
 
 function relicPowers() {
@@ -648,7 +663,7 @@ function bountiesTab() {
 function exchange() {
   if (ui.exTab === 'buy') {
     return `<p class="note">The Exchange sells raw goods and provisions at a 30% premium over their trade value. Crafted goods are worth only slightly more than their parts, so the profit is in gathering, hunting and restoring — not flipping.</p><div class="grid">` +
-      ITEM_LIST.filter(i => i.buyable).sort((a, b) => a.tab.localeCompare(b.tab) || a.category.localeCompare(b.category) || a.value - b.value).map(i => { const p = buyPrice(i.id);
+      ITEM_LIST.filter(canBuy).sort((a, b) => a.tab.localeCompare(b.tab) || a.category.localeCompare(b.category) || a.value - b.value).map(i => { const p = buyPrice(i.id);
         return `<div class="act"><div class="act-ic">${icon(i.icon, i.tint)}</div><div class="act-m"><div class="act-n">${i.name}</div><div class="act-s"><b class="gd">${fmt(p)}</b> GC each · you have ${fmt(count(S, i.id))}${i.food ? ` · heals ${i.food.heal}` : ''}</div></div>
           <div class="qty">${[1, 10, 100].map(q => `<button class="btn" data-act="buy" data-id="${i.id}" data-qty="${q}" ${S.gc < p * q ? 'disabled' : ''}>${q}</button>`).join('')}</div></div>`; }).join('') + '</div>';
   }
@@ -746,7 +761,7 @@ function producer(id: string): string {
   const a = ACTION_LIST_UI.find(x => x.outputs?.some(o => o.item === id));
   if (a) return `${SKILLS[a.skill].name}: ${a.mode === 'gather' || a.mode === 'excavate' || a.mode === 'forage' ? a.name : 'make ' + a.name}`;
   const m = BESTIARY.find(x => x.drops.some(d => d.item === id));
-  return m ? `Dropped by ${m.name}${m.boss ? ' (boss)' : ' and others'}` : ITEMS[id].buyable ? 'Sold at the Astral Exchange' : 'Found while skilling';
+  return m ? `Dropped by ${m.name}${m.boss ? ' (boss)' : ' and others'}` : canBuy(ITEMS[id]) ? 'Sold at the Astral Exchange' : ITEMS[id].tool ? 'Crafted' : 'Found while skilling';
 }
 const ACTION_LIST_UI = SKILL_LIST.flatMap(sk => actionsFor(sk.id)).filter(a => a.mode !== 'disassemble');
 function sanctumNote(skill: SkillId) {
@@ -1055,7 +1070,7 @@ function itemStats(it: ItemDefinition) {
   if (e?.ammoDamage !== undefined) out.push(`+${e.ammoDamage} damage per shot`);
   const names: Record<string, string> = { toHit: 'to hit', toHitRanged: 'ranged to hit', toHitMagic: 'magic to hit', damage: 'damage', damageRanged: 'ranged damage', damageMagic: 'magic damage', critRange: 'crit range', focusPerTurn: 'Focus per turn' };
   for (const k in e?.mods ?? {}) { const v = (e!.mods as any)[k]; if (v && names[k]) out.push(`${sign(v)} ${names[k]}`); else if (v && k.startsWith('resist')) out.push(`${Math.round(v * 100)}% ${k.slice(6).toLowerCase()} resistance`); }
-  if (it.tool) out.push(`Tier ${it.tier} ${it.tool.slot} · needs ${SKILLS[it.tool.skill].name} ${it.tool.level}`);
+  if (it.tool) out.push(`Tier ${it.tier} ${it.tool.slot} · needs ${SKILLS[it.tool.skill].name} ${it.tool.level}${it.tool.power ? ` · power ${fmt(it.tool.power)}` : ''}${it.tool.chancePct ? ` · +${it.tool.chancePct}% chop chance` : ''}`);
   if (it.summons) out.push(`Needs Soulbinding ${FAMILIARS[it.summons].level}`);
   const aug = S.augments[it.id];
   if (aug) out.push(`Augmented · Item Level ${itemLevel(aug.xp)}${aug.gizmos.filter(Boolean).map(g => ` · ${PERKS[g!.perk].name} ${ROMAN[g!.rank]}`).join('')}${owned(S, it.id) === 1 ? '. Selling or disassembling your only one destroys the augment.' : ''}`);

@@ -116,6 +116,16 @@ export interface StatMods {
   /** Attack-roll bonus while any familiar is summoned. */
   familiarToHit?: number;
   forestrySpeedPct?: number;
+  /** Forestry: added to the summed chop-chance bonus (percent). */
+  forestryChancePct?: number;
+  /** Forestry: Runic Nests turn up this much more often (percent). */
+  nestPct?: number;
+  /** Forestry: ancient grove trees regrow this much faster (percent). */
+  groveRegrowPct?: number;
+  /** Forestry: Felling Focus starts this much more often (added to the surge multiplier, Forestry only). */
+  fellingMult?: number;
+  /** Forestry: chance (percent) of an extra log. */
+  extraLogPct?: number;
   quarryingSpeedPct?: number;
   forgingSpeedPct?: number;
   /** +40 = relic materials and damaged relics are found 40% more often. */
@@ -203,7 +213,8 @@ export interface ItemDefinition {
   equip?: EquipStats;
   /** doublePct: chance of a second catch (Angling tackle). */
   /** batch: extra Blank Runestones imbued per action (Runic Pouches). */
-  tool?: { slot: ToolSlot; skill: SkillId; level: number; doublePct?: number; batch?: number };
+  /** `power`: a hatchet's cutting power (Forestry). `chancePct`: a tempered tool's chop-chance bonus. */
+  tool?: { slot: ToolSlot; skill: SkillId; level: number; doublePct?: number; batch?: number; power?: number; chancePct?: number };
   ward?: WardKind;
   /** A Charge Cell: Aetheric Charge added when loaded into the pack. */
   charge?: number;
@@ -259,6 +270,9 @@ export interface ActionDefinition {
   warmth?: { pct: number; ticks: number };
   /** Relic Lore: first completion unlocks this power. */
   unlocksRelic?: RelicPowerId;
+  /** Forestry chop model (data/forestry.ts): `pi` chance per attempt at the requirement with that level's best hatchet, `c` the tree constant,
+   *  `share` the method's share of the pace curve, `vine` banks no logs, `grove` is an ancient grove cut in a circuit, falling back to `understory`. */
+  chop?: { pi: number; c: number; share?: number; vine?: true; grove?: { understory: ActionId } };
   /** Workflow: for an input that can be made by an earlier step (Apothecary: wash → infuse → mix), the actions that make it. A running batch works through them itself. */
   chain?: Record<ItemId, ActionId[]>;
   icon: IconId;
@@ -552,6 +566,8 @@ export interface PlayerState {
   buffs: ActiveBuff[];
   warmth: { ticks: number; pct: number };
   surge: { kind: 'felling' | 'vein'; ticks: number; empowered: boolean } | null;
+  /** Gathering state that must survive a save. Forestry: each ancient grove's circuit — per tree, ticks cut in its current window and ticks left to regrow — and the tree being worked. */
+  gather: { forestry: { groves: Record<ActionId, { at: number; trees: { cut: number; regrow: number }[] }> } };
   combat: CombatSettings;
   bountyTask: { monsterId: MonsterId; remaining: number; total: number } | null;
   relics: { unlocked: RelicPowerId[]; slotted: (RelicPowerId | null)[] };

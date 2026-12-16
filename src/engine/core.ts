@@ -93,7 +93,7 @@ const MOD_KEYS: (keyof StatMods)[] = ['toHit', 'toHitMelee', 'toHitRanged', 'toH
   'focusPerTurn', 'xpPct', 'gatherSpeedPct', 'doubleGatherPct', 'surgeMult', 'warmthMult', 'sellPct', 'secondLife', 'maxHp',
   'anglingSpeedPct', 'doubleCatchPct', 'rareCatchPct', 'baitSavePct', 'burnReducePct', 'noBurn', 'doubleCookPct', 'foodHealPct', 'feastDurationPct',
   'runeBatch', 'runecraftingXpPct', 'runeSavePct', 'scrollSavePct', 'charmSavePct', 'familiarDurationPct', 'familiarToHit',
-  'forestrySpeedPct', 'quarryingSpeedPct', 'forgingSpeedPct', 'relicFindPct', 'foodSavePct', 'regenPct',
+  'forestrySpeedPct', 'forestryChancePct', 'nestPct', 'groveRegrowPct', 'fellingMult', 'extraLogPct', 'quarryingSpeedPct', 'forgingSpeedPct', 'relicFindPct', 'foodSavePct', 'regenPct',
   'junkReducePct', 'rareComponentPct', 'machineSpeedPct', 'itemXpPct', 'chargeSavePct', 'skillingXpPct', 'combatXpPct', 'draughtDurationPct',
   'damagePct', 'damagePctMelee', 'damagePctRanged', 'damagePctMagic', 'saveFortitude', 'saveReflex', 'saveWill', 'spellDc', 'specialResist',
   'skillSpeedPct', 'artisanXpPct', 'doubleCraftPct', 'bountyXpPct', 'clueDropPct', 'surgeRatePct'];
@@ -236,7 +236,7 @@ export function newPlayer(now = Date.now()): PlayerState {
     settings: { mute: false, sfx: 60, tickChime: false, milestoneChime: true, tierBorders: true, density: 'comfortable', rolls: 'full', welcome: true, named: false, catSkilling: true, catCombat: true, catFanfare: true, juice: true, art: true, hotkeys: true },
     augments: {}, charge: 0, autoSiphon: true, offSiphon: { ticks: 0, n: 0 }, machine: { mode: 'off', item: null, progress: 0 }, aetherCache: false, completionist: false,
     hp: 100, focus: 0, stamina: STAMINA_MAX,
-    activity: null, buffs: [], warmth: { ticks: 0, pct: 0 }, surge: null,
+    activity: null, buffs: [], warmth: { ticks: 0, pct: 0 }, surge: null, gather: { forestry: { groves: {} } },
     combat: { bar: ['second_wind'], autoEatPct: 45, useTeleport: true, teleportPct: 20, autoPotions: [], trainMelee: 'balanced', trainRanged: 'marksmanship', trainMagic: 'arcana', bountyAuto: false },
     bountyTask: null,
     relics: { unlocked: [], slotted: [null, null, null, null, null] },

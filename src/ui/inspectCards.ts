@@ -5,7 +5,7 @@
  */
 import type { CombatEntity, CombatStyle, EquipSlot, ItemDefinition, PlayerState, SkillId } from '../types';
 import { ABILITY_LIST } from '../data/abilities';
-import { actionsFor, BUFFS, FAMILIARS, ITEM_LEVEL_XP, ITEMS, PERKS } from '../data/content';
+import { actionsFor, BUFFS, canBuy, FAMILIARS, ITEM_LEVEL_XP, ITEMS, PERKS } from '../data/content';
 import { BESTIARY, INTEL, intelRank, LOG_TABS, MASTERY } from '../data/codex';
 import { MONSTERS } from '../data/monsters';
 import { FAMILIES, REALM } from '../data/realms';
@@ -53,7 +53,7 @@ export function sourceOf(id: string): string {
   if (droppers.length) out.push(`Dropped by ${droppers[0].name}${droppers.length > 1 ? ` and ${droppers.length - 1} other${droppers.length > 2 ? 's' : ''}` : ''}`);
   const log = LOG_ENTRIES.find(e => e.key === id);
   if (log && !droppers.length) out.push(log.source);
-  if (ITEMS[id].buyable) out.push(`Sold at the Astral Exchange for ${fmt(buyPrice(id))} GC`);
+  if (canBuy(ITEMS[id])) out.push(`Sold at the Astral Exchange for ${fmt(buyPrice(id))} GC`);
   return out.slice(0, 2).join(' · ') || 'Found while skilling';
 }
 
@@ -72,7 +72,7 @@ function effects(it: ItemDefinition): string[] {
   }
   if (it.charge) fx.push(`<b>Charge Cell</b>: +${fmt(it.charge)} Aetheric Charge when loaded into the pack`);
   if (it.bait) fx.push('<b>Bait</b>: ' + [it.bait.speedPct ? `+${it.bait.speedPct}% catch speed` : '', it.bait.doublePct ? `+${it.bait.doublePct}% double catch` : '', it.bait.rarePct ? `+${it.bait.rarePct}% rare finds` : ''].filter(Boolean).join(', ') + '. One is used per catch.');
-  if (it.tool) fx.push(`<b>Tier ${it.tier} ${it.tool.slot}</b> for ${SKILLS[it.tool.skill].name} ${it.tool.level}${it.tool.doublePct ? ` · +${it.tool.doublePct}% double catch` : ''}${it.tool.batch ? ` · +${it.tool.batch} runestones per action` : ''}`);
+  if (it.tool) fx.push(`<b>Tier ${it.tier} ${it.tool.slot}</b> for ${SKILLS[it.tool.skill].name} ${it.tool.level}${it.tool.power ? ` · power ${fmt(it.tool.power)}` : ''}${it.tool.chancePct ? ` · +${it.tool.chancePct}% chop chance` : ''}${it.tool.doublePct ? ` · +${it.tool.doublePct}% double catch` : ''}${it.tool.batch ? ` · +${it.tool.batch} runestones per action` : ''}`);
   if (it.ward) fx.push('<b>Ward Scroll</b>: arm it for combat from the vault');
   if (it.summons) { const f = FAMILIARS[it.summons]; fx.push(`<b>Summons ${f.name}</b> (Soulbinding ${f.level}): ${f.desc}`); }
   if (it.open) fx.push(`<b>Container</b>: ${it.open.length} possible finds${it.openGc ? ` and ${fmt(it.openGc[0])}–${fmt(it.openGc[1])} GC` : ''}`);

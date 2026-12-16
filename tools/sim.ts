@@ -7,7 +7,7 @@ import { abilityUnlocked, playerStats, startCombat } from '../src/engine/combat'
 import { addItem, addXp, collectMods, combatLevel, count, ctx, hasBuff, lvl, maxHp, newPlayer, skillUnlocked, XP_TABLE } from '../src/engine/core';
 import { deserialize, migrationNotes, equip, openItem, sell, serialize, simulateOffline, summon, tick } from '../src/engine/game';
 import { mapId } from '../src/engine/migrate';
-import { actionSpeed, burnChance, ratesFor, runeMult, startAction } from '../src/engine/skilling';
+import { actionSpeed, burnChance, chopBonus, chopChance, groveStanding, groveState, ratesFor, runeMult, startAction } from '../src/engine/skilling';
 import { BOSS_PARTS, BOSS_GATED } from '../src/data/pace';
 import type { ActionDefinition } from '../src/types';
 import { offlineSiphonShare } from '../src/data/pace';
@@ -22,6 +22,9 @@ import { LOG_REQUIRED } from '../src/data/codex';
 import { GREENFINGER, grimy, HERB_IDS, PLOT_LEVELS, plotsAt, RANCH_SHOP, SEEDS, SPECIES, unchecked, unf } from '../src/data/ranch';
 import { chainBlocker, chainRates, stepFor, workflow } from '../src/engine/skilling';
 import { targetRate, PACED_SKILLS } from '../src/data/pace';
+import { FORESTRY, groveRegrow, groveTrees, groveUptime, hatchetPower, levelFactor, rawChance, softCeiling, toolFactor } from '../src/data/forestry';
+import { canBuy, isGatheringTool } from '../src/data/content';
+import { buy } from '../src/engine/game';
 import { harvest, ripe } from '../src/engine/ranch';
 import { LIVE_SKILLS, SKILLS } from '../src/data/skills';
 import { buyRanch, collect, fill, harvestAll, house, plant, ranchReady, sellAnimal, setTotem, sizeRanch, sundrop } from '../src/engine/ranch';
@@ -518,8 +521,10 @@ console.log('\n== Aethertech mechanics ==');
 
   // Skilling perks on a tool.
   const tool = (gz: [string, number][]) => { const s = unlocked(5); setLevels(s, { forestry: 99, aethertech: 80 }); s.toolbelt.hatchet = 'sunforged_hatchet'; s.augments.sunforged_hatchet = { xp: 0, gizmos: [0, 1].map(j => (gz[j] ? { perk: gz[j][0], rank: gz[j][1] } : null)) }; s.charge = 50000; addItem(s, 'charge_cell', 1e5); s.autoSiphon = false; return s; };
-  const spOf = (z: PlayerState) => actionSpeed(z, ACTIONS.chop_starwood, collectMods(z)), r0 = spOf(tool([])), r5 = spOf(tool([['honed', 5]]));
-  check(Math.abs(r5 / r0 - 1.075) < 0.001, 'Honed V should be +7.5% speed');
+  // Forestry rolls a chop chance (data/forestry.ts): Honed adds 1.5 points a rank to the summed chance bonus.
+  const spOf = (z: PlayerState) => chopChance(z, ACTIONS.chop_starwood, collectMods(z), false) * 1500, r0 = spOf(tool([])), r5 = spOf(tool([['honed', 5]]));
+  const b0 = chopBonus(tool([]), ACTIONS.chop_starwood, collectMods(tool([]))), b5 = chopBonus(tool([['honed', 5]]), ACTIONS.chop_starwood, collectMods(tool([['honed', 5]])));
+  check(Math.abs(b5 - b0 - 7.5) < 1e-9 && Math.abs(r5 / r0 - (1 + (b0 + 7.5) / 100) / (1 + b0 / 100)) < 1e-9, `Honed V should add 7.5 points of chop chance (bonus ${b0} → ${b5})`);
   const fp = tool([['furnace', 5], ['prosper', 5]]); startAction(fp, 'chop_starwood'); simulateOffline(fp, 12 * 3600 * 1000);
   const np = tool([]); startAction(np, 'chop_starwood'); simulateOffline(np, 12 * 3600 * 1000);
   console.log(`Honed V: ${r0.toFixed(0)} → ${r5.toFixed(0)} logs/hr. Furnace V + Prosper V, 12h Starlight: logs ${count(np, 'starwood_log')} → ${count(fp, 'starwood_log')}, Forestry XP ${k(np.skills.forestry.xp)} → ${k(fp.skills.forestry.xp)}, caskets ${count(fp, 'sunken_casket')}, nests ${count(np, 'runic_nest')} → ${count(fp, 'runic_nest')}; hatchet Item Level ${itemLevel(fp.augments.sunforged_hatchet.xp)}, charge cells used ${1e5 - count(fp, 'charge_cell')}`);
@@ -614,7 +619,7 @@ console.log('\n== One way to train: no Training Modes ==');
   const logs0 = count(m, 'ash_log'), x0 = m.skills.forestry.xp; for (let i = 0; i < 600; i++) tick(m);
   check(m.activity?.kind === 'skill' && count(m, 'ash_log') > logs0 && m.skills.forestry.xp > x0, 'the task that was in Overdrive carries on plainly and banks its logs');
   // one rate per recipe, and it is the old Standard rate: the pace curve was tuned on Standard and has not moved
-  const p = newPlayer(1); p.skills.forestry.xp = XP_TABLE[60]; const r = ratesFor(p, ACTIONS.chop_ironwood);
+  const p = newPlayer(1); p.skills.forestry.xp = XP_TABLE[60]; p.toolbelt.hatchet = 'cobalt_hatchet'; const r = ratesFor(p, ACTIONS.chop_ironwood);   // the hatchet a level-60 woodcutter holds: under the chop model a Bronze Hatchet on Ironwood is meant to be slow
   check(!('mode' in r) && !('feeHr' in r) && !('catalystHr' in r) && Math.abs(r.xpHr / targetRate('gathering', 54) - 1) < 0.25, `a recipe has one preview (${k(r.xpHr)} XP/hr for Ironwood at 60 against a curve of ${k(targetRate('gathering', 54))} at its requirement)`);
 }
 
@@ -1236,6 +1241,115 @@ console.log('\n== The ten trees, the metal ladder and the ten fish ==');
   const rgb = (h: string) => parseColor(h)!.slice(0, 3) as [number, number, number];
   check(Math.abs(contrast([255, 255, 255], [0, 0, 0]) - 21) < 1e-9 && Math.abs(contrast(rgb('#D4AF37'), rgb('#181B22')) - 8.19) < 0.01 && Math.abs(contrast(rgb('#38BDF8'), rgb('#0F1115')) - 8.82) < 0.01 && parseColor('rgba(56, 189, 248, 0.42)')![3] === 0.42 && blend([255, 255, 255], [0, 0, 0], 0.5)[0] === 127.5, 'the contrast formula matches WCAG (white on black 21:1; gold on #181B22 8.19:1; cyan on #0F1115 8.82:1)');
   console.log('Shortcuts: on by default and saved; typing, modifiers, repeat and composition are ignored; contrast formula verified');
+}
+
+// =====================================================================================================
+console.log('\n== Forestry: chop model, groves, Heartwood, tempering, crafted-only tools, cape ==');
+{
+  const F = FORESTRY;
+  // 1. The formula module (data/forestry.ts) and the frozen calibration.
+  check(softCeiling(0.5) === 0.5 && softCeiling(1) === 1 && Math.abs(softCeiling(1.3) - (1 + 0.3 * (1 - Math.exp(-1)))) < 1e-12 && softCeiling(5) < 1.3 && softCeiling(2) > softCeiling(1.3), 'the smooth ceiling: unchanged up to 1, rising more slowly after, never reaching 1.3');
+  check(hatchetPower(1) === 100 && hatchetPower(95) === 1040 && toolFactor(1040) === 5.7 && levelFactor(1) === 1 && Math.abs(levelFactor(99) - 3.125) < 1e-12 && levelFactor(120) === levelFactor(99), 'power, tool factor and level factor');
+  const oldXp: Record<string, number> = { ash: 3.1, oak: 5.6, willow: 9.7, maple: 12.1, yew: 14.7, ironwood: 19.2, spiritwood: 21.7, wyrmwood: 28.7, starwood: 34.9, worldroot: 35.7 };
+  for (const t of TIMBERS) { const a = ACTIONS['chop_' + t.id]; check(a.xp === oldXp[t.id] && a.ticks === F.attemptTicks && !!a.chop && Math.abs(rawChance(a.chop.c, a.chop.pi, Math.max(...ITEM_LIST.filter(i => i.tool?.slot === 'hatchet' && !i.tool.chancePct && i.tool.level <= a.level).map(i => i.tool!.power!)), a.level) - a.chop.pi) < 1e-12, `${a.name}: XP per log unchanged (${a.xp}) and chance at its requirement with that level's best hatchet is π = ${a.chop.pi}`); }
+  check(ITEM_LIST.filter(i => i.tool?.slot === 'hatchet' && !i.tool.chancePct).every(i => i.tool!.power === hatchetPower(i.tool!.level)), 'every hatchet carries its power');
+  // runtime chance = the formula, composed independently, for a worked case
+  const w = newPlayer(1); w.rng = 9; w.skills.forestry.xp = XP_TABLE[95]; w.toolbelt.hatchet = 'aetherite_hatchet';
+  const sw = ACTIONS.chop_starwood.chop!, expect = Math.min(F.maxChance, sw.pi * softCeiling(sw.c * toolFactor(1040) * levelFactor(95) / sw.pi) * 1.05);
+  check(Math.abs(chopChance(w, ACTIONS.chop_starwood, collectMods(w)) - expect) < 1e-12, `Elder Starwood at 95 with the Abyssal Aetherite Hatchet: chance ${expect.toFixed(4)} (π ${sw.pi} × g(r) × 1.05 for Sure Grip)`);
+
+  // 2. Runtime against the preview: every tree with Bronze, the reference hatchet and the top hatchet; vines; groves; tempered; geared.
+  const bench = (L: number, hatchet: string, geared = false) => { const s = newPlayer(1); s.rng = 7 + L; s.aetherCache = true; s.skills.forestry.xp = XP_TABLE[L]; s.toolbelt.hatchet = hatchet; s.gc = 0;
+    if (geared) { s.relics.unlocked = ['prospector_lodestone']; s.relics.slotted = ['prospector_lodestone', null, null, null, null]; s.familiar = { id: 'glade_wisp', ticks: 1e9 }; } return s; };
+  const ref = (L: number) => ITEM_LIST.filter(i => i.tool?.slot === 'hatchet' && !i.tool.chancePct && i.tool.level <= L).sort((a, b) => b.tool!.level - a.tool!.level)[0].id;
+  const parity: string[] = []; let worst = 0;
+  const run = (label: string, s: PlayerState, id: string, ticks = 100000) => {
+    const def = ACTIONS[id], r = ratesFor(s, def), out = def.outputs?.[0]?.item, logs0 = out ? count(s, out) : 0, xp0 = s.skills.forestry.xp;
+    check(startAction(s, id) === null, `${label}: starts`);
+    let got = 0; for (let i = 0; i < ticks; i++) { tick(s); got += s.skills.forestry.xp - xp0; s.skills.forestry.xp = xp0; }   // the level is held so the rate being measured is the one previewed
+    const hrs = ticks / 6000, xpHr = got / hrs, logsHr = out ? (count(s, out) - logs0) / hrs : 0;
+    const n = r.perHour * hrs, pbar = Math.min(0.95, r.perHour / 1500), tol = 3 * Math.sqrt((1 - pbar) / Math.max(1, n)) + 0.01;   // three standard deviations of the success count, plus 1% for Felling Focus timing
+    const dx = Math.abs(xpHr / r.xpHr - 1), dl = out ? Math.abs(logsHr / r.itemsHr - 1) : 0;
+    worst = Math.max(worst, dx / tol, dl / tol);
+    parity.push(`${label.padEnd(44)} preview ${k(r.xpHr).padStart(6)} XP/h ${String(Math.round(r.itemsHr)).padStart(5)} logs/h · ticks ${k(xpHr).padStart(6)} ${String(Math.round(logsHr)).padStart(5)} · Δ ${(dx * 100).toFixed(2)}% / ${(dl * 100).toFixed(2)}% (tolerance ${(tol * 100).toFixed(1)}%)`);
+    check(dx <= tol && dl <= tol && (out || logsHr === 0), `${label}: runtime matches the preview (XP Δ ${(dx * 100).toFixed(2)}%, logs Δ ${(dl * 100).toFixed(2)}%, tolerance ${(tol * 100).toFixed(1)}%)`);
+    return { xpHr, logsHr, s };
+  };
+  for (const t of TIMBERS) {
+    const a = ACTIONS['chop_' + t.id];
+    run(`${a.name} at ${a.level}, Bronze`, bench(a.level, 'bronze_hatchet'), a.id, 60000);
+    run(`${a.name} at ${a.level}, ${ITEMS[ref(a.level)].name}`, bench(a.level, ref(a.level)), a.id);
+    run(`${a.name} at 99, Abyssal Aetherite`, bench(99, 'aetherite_hatchet'), a.id);
+  }
+  for (const id of ['vine_thorn', 'vine_strangle', 'grove_yew', 'grove_spiritwood', 'grove_starwood']) { const a = ACTIONS[id]; run(`${a.name} at ${a.level}, ${ITEMS[ref(a.level)].name}`, bench(a.level, ref(a.level)), id, 120000); }
+  run('Elder Starwood at 99, tempered top hatchet', bench(99, 'aetherite_hatchet_tempered'), 'chop_starwood');
+  run('Elder Starwood at 99, geared (relic, Glade Wisp)', bench(99, 'aetherite_hatchet', true), 'chop_starwood');
+  run('Ancient Starwood Grove at 99, geared', bench(99, 'aetherite_hatchet', true), 'grove_starwood', 120000);
+  for (const line of parity) console.log('  ' + line);
+  console.log(`  worst deviation: ${worst.toFixed(2)} of the tolerance`);
+
+  // 3. Groves: uptime against the formula, timers through a reload and a change of task, Heartwood only from grove trees.
+  const up = (L: number) => { const s = bench(L, ref(L)); startAction(s, 'grove_spiritwood'); groveState(s, ACTIONS.grove_spiritwood); let stand = 0; const T = 120000;
+    const x0 = s.skills.forestry.xp; for (let i = 0; i < T; i++) { if (groveStanding(s, ACTIONS.grove_spiritwood) >= 0) stand++; tick(s); s.skills.forestry.xp = x0; } return { got: stand / T, want: groveUptime(groveTrees(L), groveRegrow(collectMods(s).groveRegrowPct)) }; };
+  for (const L of [70, 75, 80]) { const u = up(L); check(Math.abs(u.got - u.want) < 0.01, `Ancient Spiritwood Grove at ${L}: grove trees stand ${(u.got * 100).toFixed(1)}% of the time (formula ${(u.want * 100).toFixed(1)}%)`); }
+  { const s = bench(70, ref(70)); startAction(s, 'grove_spiritwood'); for (let i = 0; i < 700; i++) tick(s);
+    const before = JSON.stringify(s.gather), copy = deserialize(serialize(s));
+    check(JSON.stringify(copy.gather) === before && s.gather.forestry.groves.grove_spiritwood.trees[0].regrow > 0, 'grove timers survive a save and reload unchanged');
+    const r0 = s.gather.forestry.groves.grove_spiritwood.trees[0].regrow; startAction(s, 'chop_ash'); for (let i = 0; i < 100; i++) tick(s);
+    check(s.gather.forestry.groves.grove_spiritwood.trees[0].regrow === r0 - 100, 'felled grove trees keep regrowing while the player does something else');
+    const off = deserialize(serialize(s)); off.activity = null; simulateOffline(off, 3600 * 1000);
+    check(off.gather.forestry.groves.grove_spiritwood.trees.every(t => t.regrow === 0), 'regrowth also runs during time away, with nothing running'); }
+  { const s = bench(99, 'aetherite_hatchet'); const h0 = count(s, 'heartwood'); startAction(s, 'chop_starwood'); for (let i = 0; i < 60000; i++) tick(s); check(count(s, 'heartwood') === h0, 'ordinary trees never give Heartwood');
+    const g = bench(99, 'aetherite_hatchet'); startAction(g, 'grove_starwood'); const l0 = count(g, 'starwood_log'); for (let i = 0; i < 240000; i++) tick(g);
+    const grovelogs = count(g, 'starwood_log') - l0, hw = count(g, 'heartwood'), exp = grovelogs * F.grove.heartwoodChance;
+    check(Math.abs(hw - exp) <= 3 * Math.sqrt(exp) + 1, `Heartwood: ${hw} from ${grovelogs} grove logs (expected ${exp.toFixed(1)} at 1 in ${1 / F.grove.heartwoodChance})`); }
+  { const s = bench(70, ref(70)); startAction(s, 'vine_strangle'); for (let i = 0; i < 30000; i++) tick(s); check(Object.keys(s.vault).filter(id => id.endsWith('_log')).every(id => count(s, id) === 0), 'vines bank no logs'); }
+
+  // 4. Tempering: six recipes on the ladder, at Forging, consuming the base hatchet; never re-tempered; never sold by the Exchange.
+  const costs = Object.entries(F.temper.costs);
+  check(costs.length === 6 && costs.reduce((t, [, c]) => t + c, 0) === 210, 'the tempering ladder is six hatchets and 210 Heartwood');
+  for (const [m, c] of costs) {
+    const t = ITEMS[m + '_hatchet_tempered'], r = ACTIONS['make_' + m + '_hatchet_tempered'], base = ITEMS[m + '_hatchet'];
+    check(!!t && !!r && r.skill === 'forging' && t.tool!.chancePct === F.temper.chancePct && t.tool!.power === base.tool!.power && t.tool!.level === base.tool!.level && r.inputs!.some(i => i.item === m + '_hatchet' && i.qty === 1) && r.inputs!.some(i => i.item === 'heartwood' && i.qty === c) && r.inputs!.some(i => i.item === m + '_bar' && i.qty === F.temper.bars)
+      && t.value === Math.floor(r.inputs!.reduce((v, i) => v + ITEMS[i.item].value * i.qty, 0) * 1.06), `${t.name}: Forging ${r.level}, ${c} Heartwood, +${F.temper.chancePct}% chop chance, worth its inputs × 1.06 (${t.value} GC)`);
+  }
+  check(!ACTION_LIST.some(a => a.mode !== 'disassemble' && a.inputs?.some(i => ITEMS[i.item]?.tool?.chancePct)), 'no recipe takes a tempered hatchet (only Aethertech disassembly): tempering happens once');
+  { const s = newPlayer(1); s.skills.forging.xp = XP_TABLE[60]; addItem(s, 'cobalt_hatchet', 1); addItem(s, 'cobalt_bar', 2); addItem(s, 'heartwood', 10);
+    check(startAction(s, 'make_cobalt_hatchet_tempered') === null, 'temper a Cobalt Hatchet at Forging 60'); for (let i = 0; i < 20 && !count(s, 'cobalt_hatchet_tempered'); i++) tick(s);
+    check(count(s, 'cobalt_hatchet_tempered') === 1 && count(s, 'cobalt_hatchet') === 0 && count(s, 'cobalt_bar') === 0 && count(s, 'heartwood') === 0, 'tempering consumes the hatchet, two bars and the Heartwood and makes one tempered hatchet');
+    const low = newPlayer(1); low.skills.forging.xp = XP_TABLE[50]; addItem(low, 'cobalt_hatchet', 1); addItem(low, 'cobalt_bar', 2); addItem(low, 'heartwood', 10);
+    check(startAction(low, 'make_cobalt_hatchet_tempered') !== null, 'tempering checks the Forging level');
+    check(equip(s, 'cobalt_hatchet_tempered') !== null, 'using a tempered hatchet still needs its Forestry level'); s.skills.forestry.xp = XP_TABLE[54]; check(equip(s, 'cobalt_hatchet_tempered') === null && s.toolbelt.hatchet === 'cobalt_hatchet_tempered', 'and it goes on the toolbelt at Forestry 54'); }
+
+  // 5. Gathering tools are crafted, never bought; old ones can be sold.
+  const tools = ITEM_LIST.filter(i => isGatheringTool(i));
+  check(tools.length >= 55 && tools.every(i => !canBuy(i)), `no gathering tool can be bought (${tools.length} hatchets, pickaxes, mattocks, rods and harpoons)`);
+  { const s = newPlayer(1); s.gc = 1e9; check(tools.every(i => buy(s, i.id, 1) !== null) && s.gc === 1e9 && tools.every(i => count(s, i.id) === 0), 'buy() refuses every gathering tool, whatever the stock flag'); }
+  check(ITEM_LIST.filter(i => i.buyable && !isGatheringTool(i)).every(canBuy), 'everything else the Exchange stocks is still on sale');
+  check(tools.every(i => ACTION_LIST.some(a => a.outputs?.[0]?.item === i.id && (a.skill === 'forging' || a.skill === 'artificing'))), 'every gathering tool has a Forging or Artificing recipe');
+  { const s = newPlayer(1); addItem(s, 'iron_hatchet', 1); const gc0 = s.gc; check(sell(s, 'iron_hatchet', 1) === ITEMS.iron_hatchet.value && s.gc === gc0 + ITEMS.iron_hatchet.value && count(s, 'iron_hatchet') === 0, 'an old hatchet sells for its value');
+    check(sell(s, 'bronze_hatchet', 1) === 0 && s.toolbelt.hatchet === 'bronze_hatchet', 'the hatchet on the toolbelt cannot be sold out from under it'); }
+  { const s = newPlayer(1); check(['hatchet', 'pickaxe', 'mattock', 'rod'].every(k => !!s.toolbelt[k as 'hatchet']), 'a new character starts with a hatchet, pickaxe, mattock and rod (the introductory tools)'); }
+
+  // 6. Milestones, the cape and old saves.
+  const ms = (lv: number) => MILESTONES.find(m => m.skill === 'forestry' && m.level === lv)!;
+  check(ms(25).mods.forestryChancePct === 5 && ms(50).mods.nestPct === 50 && ms(75).mods.groveRegrowPct === 25 && ms(99).mods.fellingMult === 0.5 && ms(99).mods.extraLogPct === 5 && ms(99).cape === 'forestry_cape', 'Forestry milestones: Sure Grip, Keen Eye, Grove Keeper and the cape');
+  { const old = JSON.parse(serialize(newPlayer(1))); delete old.gather; old.tick = 500; old.skills.forestry.xp = XP_TABLE[99]; old.activity = { kind: 'skill', actionId: 'chop_ash', progress: 6.5, resting: false, done: 3 };
+    const a = deserialize(JSON.stringify(old));
+    check(count(a, 'forestry_cape') === 1 && migrationNotes.some(n => /Forestry has been rebuilt/.test(n)) && a.activity?.kind === 'skill' && a.activity.progress === 3, 'a save from before the rebuild at Forestry 99 gets the cape once and a note; a chop in progress carries on');
+    const b = deserialize(serialize(a)); check(count(b, 'forestry_cape') === 1, 'reloading does not hand out a second cape');
+    sell(b, 'forestry_cape', 1); const c = deserialize(serialize(b)); check(count(c, 'forestry_cape') === 0, 'a sold cape is not given back');
+    const old2 = { ...old, log: { forestry_cape: 1 } }; check(count(deserialize(JSON.stringify(old2)), 'forestry_cape') === 0, 'nor is one recorded in the Collection Log');
+    check(serialize(deserialize(serialize(a))) === serialize(a), 'the migrated save round-trips byte for byte');
+    const lv = newPlayer(1); lv.skills.forestry.xp = XP_TABLE[99] - 1; addXp(lv, 'forestry', 10); check(count(lv, 'forestry_cape') === 1, 'reaching 99 awards the cape through the milestone'); }
+
+  // 7. Felling Focus: optional, never seized for you, never stored up.
+  { const s = bench(60, ref(60)); startAction(s, 'chop_yew'); let seen = 0; for (let i = 0; i < 30000; i++) { tick(s); if (s.surge?.kind === 'felling') seen++; }
+    check(seen > 0 && s.surge?.empowered !== true, 'Felling Focus comes and goes by itself and is never seized for an idle player');
+    const f = bench(60, ref(60)); f.surge = { kind: 'felling', ticks: 30, empowered: true }; check(deserialize(serialize(f)).surge === null, 'a reload clears a running Focus: it cannot be kept or duplicated');
+    const o = bench(60, ref(60)); startAction(o, 'chop_yew'); simulateOffline(o, 12 * 3600 * 1000); check(o.surge?.empowered !== true, 'time away never seizes a Focus');
+    const q = newPlayer(1); q.skills.quarrying.xp = XP_TABLE[60]; startAction(q, 'mine_iron_ore'); let vein = 0, fell = 0; for (let i = 0; i < 30000; i++) { tick(q); if (q.surge?.kind === 'vein') vein++; if (q.surge?.kind === 'felling') fell++; }
+    check(vein > 0 && fell === 0, 'Vein Surges still come from Quarrying alone'); }
 }
 
 console.log(failures ? `\n${failures} CHECK(S) FAILED` : '\nall checks passed');

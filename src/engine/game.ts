@@ -1,6 +1,6 @@
 import type { EquipSlot, GameEvent, ItemId, OfflineSummary, PlayerState, SkillId } from '../types';
 import { ABILITIES, BAR_SLOTS } from '../data/abilities';
-import { ACTIONS, BUFFS, BUY_MARKUP, CATALYST_REFUND, CHARGE_CAP, FAMILIARS, ITEMS, PERKS, RELIC_POWERS, REWARDS } from '../data/content';
+import { ACTIONS, BUFFS, BUY_MARKUP, canBuy, CATALYST_REFUND, CHARGE_CAP, FAMILIARS, ITEMS, MILESTONES, PERKS, RELIC_POWERS, REWARDS } from '../data/content';
 import { MONSTERS } from '../data/monsters';
 import { LIVE_SKILLS, SKILL_IDS, SKILLS } from '../data/skills';
 import {
@@ -8,7 +8,8 @@ import {
   STAMINA_MAX, TICK_MS, toast, vlvl,
 } from './core';
 import { combatTick, drinkPotion, eatFood, endCombat } from './combat';
-import { skillTick } from './skilling';
+import { forestryTick, skillTick } from './skilling';
+import { FORESTRY } from '../data/forestry';
 import { migrateIds } from './migrate';
 import { backfillLog, checkCapes } from './codex';
 import { RESTED_CAP, sanctumRun } from './sanctum';
@@ -30,6 +31,7 @@ export function tick(s: PlayerState) {
   if (s.buffs.length) s.buffs = s.buffs.filter(b => --b.ticks > 0);
   if (s.warmth.ticks > 0 && --s.warmth.ticks <= 0) s.warmth.pct = 0;
   if (s.surge && --s.surge.ticks <= 0) s.surge = null;
+  forestryTick(s, 1);   // felled ancient grove trees regrow whatever the player is doing
   if (s.familiar && --s.familiar.ticks <= 0) renewFamiliar(s);
   if (s.machine.mode !== 'off') machineRun(s, 1);
   if (ctx.offline && s.offSiphon.ticks++ >= OFFLINE_SIPHON_WINDOW) s.offSiphon = { ticks: 1, n: 0 }; // only time away moves the taper window; a new one opens after 12 hours of it
@@ -126,6 +128,7 @@ export function simulateOffline(s: PlayerState, awayMs: number): OfflineSummary 
     s.warmth.ticks = Math.max(0, s.warmth.ticks - rest);
     if (s.warmth.ticks <= 0) s.warmth.pct = 0;
     s.surge = null;
+    forestryTick(s, rest);
     machineRun(s, rest);
     sanctumRun(s, rest);
     if (s.familiar && (s.familiar.ticks -= rest) <= 0) s.familiar = null;
@@ -168,6 +171,7 @@ export function sell(s: PlayerState, id: ItemId, qty: number): number {
 export function buy(s: PlayerState, id: ItemId, qty: number): string | null {
   const it = ITEMS[id];
   if (!it?.buyable) return 'The Exchange does not stock that';
+  if (!canBuy(it)) return 'Gathering tools are crafted, not bought: make it at Forging or Artificing';
   const cost = buyPrice(id) * qty;
   if (s.gc < cost) return `Needs ${cost.toLocaleString()} GC`;
   s.gc -= cost;
@@ -389,6 +393,15 @@ export function deserialize(json: string): PlayerState {
   s.buffs = Array.isArray(raw.buffs) ? raw.buffs.filter((b: any) => b && BUFFS[b.id] && b.ticks > 0) : [];
   s.warmth = { ticks: Math.max(0, num(raw.warmth?.ticks, 0)), pct: Math.max(0, Math.min(6, num(raw.warmth?.pct, 0))) };
   s.surge = null;
+  // Forestry: ancient grove circuits. Unknown groves are dropped; every counter is clamped to its range.
+  const groves = raw.gather?.forestry?.groves ?? {};
+  for (const id in groves) {
+    if (!ACTIONS[id]?.chop?.grove) continue;
+    const g = groves[id];
+    s.gather.forestry.groves[id] = { at: Math.max(0, Math.min(2, Math.floor(num(g?.at, 0)))),
+      trees: [0, 1, 2].map(i => ({ cut: Math.max(0, Math.min(FORESTRY.grove.window - 1, Math.floor(num(g?.trees?.[i]?.cut, 0)))), regrow: Math.max(0, Math.min(FORESTRY.grove.regrow, Math.floor(num(g?.trees?.[i]?.regrow, 0)))) })) };
+  }
+  if (!raw.gather && typeof raw.tick === 'number' && raw.tick > 0) migrationNotes.push(`Forestry has been rebuilt: every 2.4 seconds you swing and roll a chop chance, and your hatchet's power now matters. Vines and three Ancient Groves have opened, hatchets can be tempered with Heartwood at Forging, and harpoons and rods are now made, not bought. Your logs, hatchets and XP are untouched.`);
   const c = raw.combat ?? {};
   s.combat = {
     bar: Array.isArray(c.bar) ? c.bar.filter((id: string) => ABILITIES[id]).slice(0, BAR_SLOTS) : s.combat.bar,
@@ -415,9 +428,12 @@ export function deserialize(json: string): PlayerState {
   for (const key in raw.log ?? {}) if (LOG_KEYS.has(key)) s.log[key] = 1;
   const hadLog = !!raw.log, added = backfillLog(s);
   if (!hadLog && s.contentPhase >= 2 && typeof raw.tick === 'number' && raw.tick > 0) migrationNotes.push(`The Codex is open: ${BESTIARY.length} Bestiary entries across eight realms, and a Collection Log. ${added} entries were filled in from what you already own, and your kill counts carry over.`);
+  // The Forestry cape came with the Forestry rebuild: a save from before it (no `gather`) that is already at Forestry 99 gets it once.
+  // The Collection Log entry is a second guard, so a cape that was sold is never handed out again.
+  if (!raw.gather) for (const m of MILESTONES) if (m.cape === 'forestry_cape' && lvl(s, m.skill) >= m.level && !s.log[m.cape]) addItem(s, m.cape, 1);
   checkCapes(s);
   const a = raw.activity;
-  if (a?.kind === 'skill' && ACTIONS[a.actionId]) s.activity = { kind: 'skill', actionId: a.actionId, progress: num(a.progress, 0), resting: !!a.resting, done: num(a.done, 0) };
+  if (a?.kind === 'skill' && ACTIONS[a.actionId]) s.activity = { kind: 'skill', actionId: a.actionId, progress: ACTIONS[a.actionId].chop ? Math.max(0, Math.min(FORESTRY.attemptTicks - 1, Math.floor(num(a.progress, 0)))) : num(a.progress, 0), resting: !!a.resting, done: num(a.done, 0) };
   else if (a?.kind === 'combat' && MONSTERS[a.monsterId]) {
     const mon = MONSTERS[a.monsterId];
     s.activity = { kind: 'combat', monsterId: a.monsterId, enemyHp: Math.max(1, Math.min(mon.maxHp, num(a.enemyHp, mon.maxHp))), turnTimer: Math.max(1, num(a.turnTimer, 4)),

@@ -31,7 +31,7 @@ export const FAMILY: Record<string, [PaceKind, number]> = {
   'relicLore:excavate': ['gathering', 0.56],          // restoring the relics you dig up supplies the other half
   'farming:forage': ['gathering', 1.05],              // herb beds have no tool to speed them or to gizmo; crop harvests come on top
   'pyromancy:burn': ['artisan', 1], 'pyromancy:Compost': ['artisan', 0.5],
-  'forging:Smelt': ['artisan', 0.6], 'forging:Blades': ['artisan', 0.95], 'forging:Armour': ['artisan', 0.95], 'forging:Tools': ['artisan', 0.95],
+  'forging:Smelt': ['artisan', 0.6], 'forging:Blades': ['artisan', 0.95], 'forging:Armour': ['artisan', 0.95], 'forging:Tools': ['artisan', 0.95], 'forging:Tempering': ['artisan', 0.8],
   'artificing:Arrows': ['artisan', 1], 'artificing:Bows': ['artisan', 1], 'artificing:Tackle': ['artisan', 1], 'artificing:Staves': ['artisan', 1],
   'artificing:Hide': ['artisan', 1], 'artificing:Robes': ['artisan', 1], 'artificing:Jewellery': ['artisan', 1.2], 'artificing:Glassblowing': ['artisan', 0.7],
   // One potion is a wash (1 tick), an infusion (2) and a mix (3): together they average the artisan curve, with the finished potion paying most.

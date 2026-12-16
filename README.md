@@ -190,7 +190,8 @@ flashes are not shown.
 
 | Command | Proves |
 | --- | --- |
-| `bun run test` | Shortcut rules (typing, modifiers, repeat), the contrast formula. Tier and rarity frames for all items; inspection card placement at five viewport sizes. Art manifest and files agree and stay inside their size budgets. XP table, no Exchange flips, drop rates, boss win rates, offline determinism, every save migration, hours to 99 inside the 10–21 day band. |
+| `bun run balance` | The Forestry balance calculator: hours 1→99 for every profile, best method by level, Felling Focus, hatchet upgrades, Heartwood supply; checks it agrees with the game's own preview. |
+| `bun run test` | Shortcut rules (typing, modifiers, repeat), the contrast formula. Tier and rarity frames for all items; inspection card placement at five viewport sizes. Art manifest and files agree and stay inside their size budgets. XP table, no Exchange flips, drop rates, boss win rates, offline determinism, every save migration, hours to 99 inside the 10–21 day band; Forestry preview against real ticks for every tree and hatchet, groves, Heartwood, tempering, crafted-only tools. |
 | `bun run test:browser responsive` | At 1920×1080, 820×1180, 390×844, 1280×720, 1024×768 and 3440×1440: no sideways scroll, no overlapping HUD, 44 px touch targets on touch layouts, every control on every view, tab and dialog reachable by a real click or tap. |
 | `bun run test:browser crawl@desktop crawl@tablet crawl@mobile` | Presses every action in every view at each size and reports any runtime error. |
 | `bun run test:browser art` | At desktop, tablet and phone sizes: every picture loads, no broken requests, lists lazy and headers eager, no layout shift as pictures arrive, Built-In Icons Only shows and requests none, a missing picture falls back to its icon, every file passes the style bible. |
@@ -249,6 +250,18 @@ Level requirements moved, so gear already worn stays worn. Working notes for the
 There are no Training Modes. Every skill task runs at one rate, the same whether you watch, leave the tab or come
 back after a night away, and `src/data/pace.ts` is tuned on that rate alone (1→99 in 10 to 21 days of play).
 Felling Focus (Forestry) and Vein Surges (Quarrying) are the only active bonuses: click them, or press `F`.
+
+## Forestry
+
+Each swing (every 2.4 s) fells a log with a chance set by the tree, your level and your hatchet's power. Better hatchets
+and levels always help, by less and less past a tree's own level, and no chance ever passes 95%. Vines (Thornvine 28,
+Stranglevine 68) give no logs but more nests and resin; ancient groves (Yew 45, Spiritwood 70, Starwood 90) are a circuit
+of grove trees that regrow while you work the grove's ordinary tree, and they drop Heartwood (1 per 100 grove logs).
+Heartwood tempers a hatchet at Forging for +4% chop chance. Milestones: Sure Grip (25), Keen Eye (50), Grove Keeper (75),
+Skillcape (99). The model and every number are in `docs/FORESTRY.md`.
+
+Gathering tools are made, not bought: the Astral Exchange buys old hatchets, pickaxes, mattocks, rods and harpoons, but
+does not sell them. A new character starts with a Bronze hatchet, pickaxe and mattock and an Ash rod.
 
 While a task runs, the sticky top bar holds its progress bar and the one Stop button. The task's own card in the
 list lights up (gold edge, "Running" badge); every card shows XP/hr, items/hr, GC/hr and the action time.

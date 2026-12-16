@@ -37,7 +37,7 @@ function bench(skill: SkillId, level: number, profile: Profile): PlayerState {
   s.skills[skill].xp = XP_TABLE[level];
   if (DRAUGHT) s.buffs.push({ id: DRAUGHT, ticks: 1e9 });
   for (const slot of ['hatchet', 'pickaxe', 'mattock', 'rod', 'harpoon', 'pouch'] as const)
-    s.toolbelt[slot] = ITEM_LIST.filter(i => i.tool?.slot === slot && i.tool.level <= level).sort((a, b) => b.tier - a.tier)[0]?.id ?? null;
+    s.toolbelt[slot] = ITEM_LIST.filter(i => i.tool?.slot === slot && i.tool.level <= level && !i.tool.chancePct).sort((a, b) => b.tier - a.tier || b.tool!.level - a.tool!.level)[0]?.id ?? null;   // best untempered tool: on a tier tie the later metal (it has more power)
   if (profile !== 'bare' && level >= 40) {
     s.relics.unlocked = ['lectors_tome', 'prospector_lodestone', 'tally_stones'];
     s.relics.slotted = [...s.relics.unlocked];

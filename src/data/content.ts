@@ -8,6 +8,7 @@ import { BOSS_ROWS, REALMS } from './realms';
 import { grimy, HERB_IDS, RANCH_SHOP, SEEDS, SPECIES, unchecked, unf } from './ranch';
 import { GOODS, SET_SLOTS, SKY_TROPHY, SUPERIOR_SETS } from './skyport';
 import { casketId, CLUE_DROP, clueId, FORTUNATE, MEGA, SIGILS, TRAIL_TIERS } from './trails';
+import { FORESTRY, hatchetPower, treeConstant } from './forestry';
 
 /* ============================================================================
  * Item + recipe registries.
@@ -24,6 +25,11 @@ export const FAMILIARS: Record<FamiliarId, FamiliarDefinition> = {};
 /** Crafted goods are worth their inputs plus 6%. The Exchange sells raw goods at
  *  +30%, so buying materials to craft-and-flip always loses money. */
 export const CRAFT_MARKUP = 1.06;
+/** Toolbelt slots of the gathering skills. Their tools are crafted (Forging, Artificing), never bought: the Exchange may buy them back but never sells them. */
+export const GATHERING_TOOL_SLOTS: ToolSlot[] = ['hatchet', 'pickaxe', 'mattock', 'rod', 'harpoon'];
+export const isGatheringTool = (it: ItemDefinition) => !!it.tool && GATHERING_TOOL_SLOTS.includes(it.tool.slot);
+/** Whether the Exchange sells this item: it must be stocked, and gathering tools never are. Selling to the Exchange is governed by `noSell` alone. */
+export const canBuy = (it: ItemDefinition) => !!it.buyable && !isGatheringTool(it);
 export const BUY_MARKUP = 1.3;
 
 const item = (d: ItemDefinition) => { ITEMS[d.id] = d; return d; };
@@ -81,18 +87,20 @@ const ORES = [
 /** `bow` and `staff` are [dice, bonus] of the shortbow and staff cut from the timber. `tier` is the item tier (1–8).
  *  Offence tops out where the original ladder did (Elder Starwood carries the old top bow); the last tier adds a save bonus to the bow
  *  and one point to the staff, magic being the slowest style to train. */
-export const TIMBERS: { id: string; name: string; level: number; tier: number; xp: number; ticks: number; value: number; burnXp: number; warmth: number; tint: string;
+/** `pi` is the tree's chop chance per attempt at its requirement with the best hatchet of that level (data/forestry.ts): frozen from the
+ *  logs per hour the tree gave under the old progress-bar model, so the chop model kept every tree's output at its requirement. */
+export const TIMBERS: { id: string; name: string; level: number; tier: number; xp: number; ticks: number; value: number; burnXp: number; warmth: number; tint: string; pi: number;
   bow: [Dice, number]; staff: [Dice, number]; gem: string | null; perk?: StatMods }[] = [
-  { id: 'ash',        name: 'Ash',               level: 1,  tier: 1, xp: 25,   ticks: 4, value: 8,   burnXp: 40,  warmth: 2,    tint: '#C8B98A', bow: [d(1, 6), 0],  staff: [d(1, 6), 0],  gem: null },
-  { id: 'oak',        name: 'Oak',               level: 10, tier: 2, xp: 37.5, ticks: 4, value: 18,  burnXp: 60,  warmth: 2.5,  tint: '#B08D57', bow: [d(1, 6), 1],  staff: [d(1, 8), 1],  gem: 'topaz' },
-  { id: 'willow',     name: 'Willow',            level: 20, tier: 3, xp: 67.5, ticks: 5, value: 40,  burnXp: 90,  warmth: 3,    tint: '#A7B97C', bow: [d(1, 8), 2],  staff: [d(1, 8), 2],  gem: 'topaz' },
-  { id: 'maple',      name: 'Maple',             level: 30, tier: 3, xp: 85,   ticks: 5, value: 60,  burnXp: 110, warmth: 3.25, tint: '#C96F3B', bow: [d(1, 8), 3],  staff: [d(1, 10), 3], gem: 'topaz' },
-  { id: 'yew',        name: 'Yew',               level: 42, tier: 4, xp: 100,  ticks: 5, value: 85,  burnXp: 135, warmth: 3.5,  tint: '#7C8FC4', bow: [d(1, 10), 3], staff: [d(1, 12), 3], gem: 'moonstone' },
-  { id: 'ironwood',   name: 'Ironwood',          level: 54, tier: 5, xp: 175,  ticks: 6, value: 190, burnXp: 200, warmth: 4,    tint: '#7E9079', bow: [d(1, 10), 4], staff: [d(2, 6), 4],  gem: 'moonstone' },
-  { id: 'spiritwood', name: 'Spiritwood',        level: 66, tier: 6, xp: 215,  ticks: 6, value: 270, burnXp: 250, warmth: 4.5,  tint: '#9D8DF1', bow: [d(2, 6), 5],  staff: [d(2, 8), 6],  gem: 'ruby' },
-  { id: 'wyrmwood',   name: 'Wyrmwood',          level: 76, tier: 7, xp: 250,  ticks: 7, value: 360, burnXp: 300, warmth: 5,    tint: '#D0654A', bow: [d(2, 6), 7],  staff: [d(2, 8), 7],  gem: 'ruby' },
-  { id: 'starwood',   name: 'Elder Starwood',    level: 86, tier: 8, xp: 330,  ticks: 8, value: 620, burnXp: 400, warmth: 5.5,  tint: '#BFE3FF', bow: [d(2, 8), 7],  staff: [d(2, 10), 7], gem: 'starlight_opal' },
-  { id: 'worldroot',  name: 'Abyssal Worldroot', level: 95, tier: 8, xp: 380,  ticks: 8, value: 800, burnXp: 450, warmth: 6,    tint: '#7A6FF0', bow: [d(2, 8), 7],  staff: [d(2, 10), 8], gem: 'starlight_opal', perk: { saveBonus: 1 } },
+  { id: 'ash',        name: 'Ash',               level: 1,  tier: 1, pi: 0.545, xp: 25,   ticks: 4, value: 8,   burnXp: 40,  warmth: 2,    tint: '#C8B98A', bow: [d(1, 6), 0],  staff: [d(1, 6), 0],  gem: null },
+  { id: 'oak',        name: 'Oak',               level: 10, tier: 2, pi: 0.545, xp: 37.5, ticks: 4, value: 18,  burnXp: 60,  warmth: 2.5,  tint: '#B08D57', bow: [d(1, 6), 1],  staff: [d(1, 8), 1],  gem: 'topaz' },
+  { id: 'willow',     name: 'Willow',            level: 20, tier: 3, pi: 0.472, xp: 67.5, ticks: 5, value: 40,  burnXp: 90,  warmth: 3,    tint: '#A7B97C', bow: [d(1, 8), 2],  staff: [d(1, 8), 2],  gem: 'topaz' },
+  { id: 'maple',      name: 'Maple',             level: 30, tier: 3, pi: 0.508, xp: 85,   ticks: 5, value: 60,  burnXp: 110, warmth: 3.25, tint: '#C96F3B', bow: [d(1, 8), 3],  staff: [d(1, 10), 3], gem: 'topaz' },
+  { id: 'yew',        name: 'Yew',               level: 42, tier: 4, pi: 0.544, xp: 100,  ticks: 5, value: 85,  burnXp: 135, warmth: 3.5,  tint: '#7C8FC4', bow: [d(1, 10), 3], staff: [d(1, 12), 3], gem: 'moonstone' },
+  { id: 'ironwood',   name: 'Ironwood',          level: 54, tier: 5, pi: 0.51333, xp: 175,  ticks: 6, value: 190, burnXp: 200, warmth: 4,    tint: '#7E9079', bow: [d(1, 10), 4], staff: [d(2, 6), 4],  gem: 'moonstone' },
+  { id: 'spiritwood', name: 'Spiritwood',        level: 66, tier: 6, pi: 0.54333, xp: 215,  ticks: 6, value: 270, burnXp: 250, warmth: 4.5,  tint: '#9D8DF1', bow: [d(2, 6), 5],  staff: [d(2, 8), 6],  gem: 'ruby' },
+  { id: 'wyrmwood',   name: 'Wyrmwood',          level: 76, tier: 7, pi: 0.46571, xp: 250,  ticks: 7, value: 360, burnXp: 300, warmth: 5,    tint: '#D0654A', bow: [d(2, 6), 7],  staff: [d(2, 8), 7],  gem: 'ruby' },
+  { id: 'starwood',   name: 'Elder Starwood',    level: 86, tier: 8, pi: 0.43, xp: 330,  ticks: 8, value: 620, burnXp: 400, warmth: 5.5,  tint: '#BFE3FF', bow: [d(2, 8), 7],  staff: [d(2, 10), 7], gem: 'starlight_opal' },
+  { id: 'worldroot',  name: 'Abyssal Worldroot', level: 95, tier: 8, pi: 0.43, xp: 380,  ticks: 8, value: 800, burnXp: 450, warmth: 6,    tint: '#7A6FF0', bow: [d(2, 8), 7],  staff: [d(2, 10), 8], gem: 'starlight_opal', perk: { saveBonus: 1 } },
 ];
 const logId = (t: { id: string }) => t.id + '_log';
 
@@ -140,8 +148,8 @@ item({ id: 'runic_nest', name: 'Runic Nest', category: 'misc', tab: 'materials',
 
 for (const t of TIMBERS) {
   item({ id: logId(t), name: t.name + ' Log', category: 'log', tab: 'materials', tier: t.tier, value: t.value, icon: 'log', tint: t.tint, buyable: true });
-  action({ id: 'chop_' + t.id, skill: 'forestry', group: 'Timber', name: t.name, mode: 'gather', level: t.level, xp: t.xp, ticks: t.ticks,
-    outputs: [one(logId(t))], toolSlot: 'hatchet', icon: 'tree', tint: t.tint, drops: [drop('runic_nest', 1 / 150)] });
+  action({ id: 'chop_' + t.id, skill: 'forestry', group: 'Timber', name: t.name, mode: 'gather', level: t.level, xp: t.xp, ticks: FORESTRY.attemptTicks,
+    outputs: [one(logId(t))], toolSlot: 'hatchet', icon: 'tree', tint: t.tint, drops: [drop('runic_nest', FORESTRY.nestChance)], chop: { pi: t.pi, c: 0 } });
   action({ id: 'burn_' + t.id, skill: 'pyromancy', group: 'Hearth', name: 'Burn ' + t.name, mode: 'burn', level: t.level, xp: t.burnXp, ticks: 4,
     inputs: [one(logId(t))], drops: [drop('fine_ash', 0.5)], warmth: { pct: t.warmth, ticks: 40 }, icon: 'flame', tint: t.tint,
     desc: `Warmth: +${t.warmth}% XP in every skill` });
@@ -221,10 +229,10 @@ METALS.forEach(m => {
   forge('shield', 'Shield', 2, off(4), 'Armour', { category: 'armor', icon: 'shield', equip: { slot: 'offhand', reqs: { bulwark: m.level }, ac: m.ac[1] } });
   forge('greaves', 'Greaves', 3, off(6), 'Armour', { category: 'armor', icon: 'legs', equip: { slot: 'legs', reqs: { bulwark: m.level }, ac: m.ac[2], armorStyle: 'melee' } });
   forge('cuirass', 'Cuirass', 5, off(8), 'Armour', { category: 'armor', icon: 'body', equip: { slot: 'body', reqs: { bulwark: m.level }, ac: m.ac[3], armorStyle: 'melee' } });
-  forge('hatchet', 'Hatchet', 1, 1, 'Tools', { category: 'tool', icon: 'axe', tool: { slot: 'hatchet', skill: 'forestry', level: m.level } });
+  forge('hatchet', 'Hatchet', 1, 1, 'Tools', { category: 'tool', icon: 'axe', tool: { slot: 'hatchet', skill: 'forestry', level: m.level, power: hatchetPower(m.level) } });
   forge('pickaxe', 'Pickaxe', 2, 2, 'Tools', { category: 'tool', icon: 'pickaxe', tool: { slot: 'pickaxe', skill: 'quarrying', level: m.level } });
   forge('mattock', 'Mattock', 2, 3, 'Tools', { category: 'tool', icon: 'mattock', tool: { slot: 'mattock', skill: 'relicLore', level: m.level } });
-  forge('harpoon', 'Harpoon', 2, 2, 'Tools', { category: 'tool', icon: 'harpoon', buyable: true, tool: { slot: 'harpoon', skill: 'angling', level: m.level, doublePct: 2.5 * t },
+  forge('harpoon', 'Harpoon', 2, 2, 'Tools', { category: 'tool', icon: 'harpoon', tool: { slot: 'harpoon', skill: 'angling', level: m.level, doublePct: 2.5 * t },
     desc: `Deep-sea and rift tackle. ${2.5 * t}% chance of a double catch.` });
 
   // Artificing: runic arrows, 15 per bar.
@@ -233,12 +241,46 @@ METALS.forEach(m => {
     { skill: 'artificing', group: 'Arrows', level: m.level + 1, xp: m.forgeXp * 2, ticks: 4, inputs: [one(bar), one('ash_log')], qty: 15 });
 });
 
+// ============================================================ Forestry: Heartwood, tempered hatchets, vines and ancient groves
+// Heartwood comes only from ancient grove logs (FORESTRY.grove.heartwoodChance) and is spent at Forging to temper a hatchet.
+item({ id: 'heartwood', name: 'Heartwood', category: 'misc', tab: 'materials', tier: 6, value: 400, icon: 'log', tint: '#9C6B3C',
+  desc: 'The dense core of an ancient grove tree, found now and then while felling one. Tempered into hatchets at Forging.' });
+// A tempered hatchet is its own item: same power and Forestry level, +FORESTRY.temper.chancePct chop chance. It is made at Forging and never sold by the Exchange.
+for (const m of METALS) {
+  const cost = FORESTRY.temper.costs[m.id];
+  if (!cost) continue;
+  const base = ITEMS[m.id + '_hatchet'], made = ACTIONS['make_' + m.id + '_hatchet'] ?? Object.values(ACTIONS).find(a => a.outputs?.[0].item === base.id)!;
+  crafted({ id: m.id + '_hatchet_tempered', name: 'Tempered ' + base.name, category: 'tool', tab: 'gear', tier: base.tier, icon: 'axe', tint: m.tint,
+    tool: { ...base.tool!, chancePct: FORESTRY.temper.chancePct }, desc: `+${FORESTRY.temper.chancePct}% chop chance. Tempered with ${cost} Heartwood.` },
+    { skill: 'forging', group: 'Tempering', level: Math.min(99, made.level + FORESTRY.temper.forgingOffset), xp: 1, ticks: 6,
+      inputs: [one(base.id), one(m.id + '_bar', FORESTRY.temper.bars), one('heartwood', cost)], desc: `Base: ${base.name} · +${FORESTRY.temper.chancePct}% chop chance` });
+}
+// Vines: no logs, more nests and resin; XP on FORESTRY.vine.share of the curve. Each uses its base tree's chance, calibrated at the vine's own level.
+const vine = (id: string, name: string, level: number, base: string, tint: string, desc: string) =>
+  action({ id: 'vine_' + id, skill: 'forestry', group: 'Vines', name, mode: 'gather', level, xp: 1, ticks: FORESTRY.attemptTicks, toolSlot: 'hatchet', icon: 'leaf', tint,
+    drops: [drop('runic_nest', FORESTRY.nestChance * FORESTRY.vine.nestMult)], chop: { pi: ACTIONS['chop_' + base].chop!.pi, c: 0, share: FORESTRY.vine.share, vine: true }, desc });
+vine('thorn', 'Thornvine', 28, 'willow', '#8FAF5A', 'No logs · nests ×3 and resin ×2');
+vine('strangle', 'Stranglevine', 68, 'spiritwood', '#6E8F4E', 'No logs · nests ×3 and resin ×2');
+// Ancient groves: a circuit of grove trees, each cut for FORESTRY.grove.window ticks and then regrowing; while none stands, the grove's ordinary trees (the understory) are cut.
+const grove = (id: string, name: string, level: number, base: string) => {
+  const b = ACTIONS['chop_' + base];
+  action({ id: 'grove_' + id, skill: 'forestry', group: 'Ancient Groves', name, mode: 'gather', level, xp: 1, ticks: FORESTRY.attemptTicks, outputs: b.outputs, toolSlot: 'hatchet', icon: 'tree', tint: b.tint,
+    drops: [drop('runic_nest', FORESTRY.nestChance), drop('heartwood', FORESTRY.grove.heartwoodChance)], chop: { pi: b.chop!.pi, c: 0, share: FORESTRY.grove.share, grove: { understory: b.id } },
+    desc: `${b.name} logs and Heartwood · ${b.name} understory while it regrows` });
+};
+grove('yew', 'Ancient Yew Grove', 45, 'yew');
+grove('spiritwood', 'Ancient Spiritwood Grove', 70, 'spiritwood');
+grove('starwood', 'Ancient Starwood Grove', 90, 'starwood');
+// Tree constants: each chop action is calibrated at its own level with the most powerful untempered hatchet a player can hold there.
+const refPower = (level: number) => Math.max(...Object.values(ITEMS).filter(i => i.tool?.slot === 'hatchet' && !i.tool.chancePct && i.tool.level <= level).map(i => i.tool!.power ?? 0));
+for (const a of Object.values(ACTIONS)) if (a.chop) a.chop.c = treeConstant(a.chop.pi, refPower(a.level), a.level);
+
 // ============================================================ Artificing
 TIMBERS.forEach(t => {
   crafted({ id: t.id + '_shortbow', name: `${t.name} Shortbow`, category: 'weapon', tab: 'gear', tier: t.tier, icon: 'bow', tint: t.tint,
     equip: { slot: 'weapon', reqs: { marksmanship: t.level }, weapon: { style: 'ranged', dice: t.bow[0], bonus: t.bow[1], twoHanded: true, damageType: 'physical', usesAmmo: true, verb: 'looses at' }, mods: t.perk }, desc: t.perk ? '+1 to every saving throw.' : undefined },
     { skill: 'artificing', group: 'Bows', level: t.level, xp: t.xp, ticks: 4, inputs: [one(logId(t), 2)] });
-  crafted({ id: t.id + '_rod', name: `${t.name} Rod`, category: 'tool', tab: 'gear', tier: t.tier, icon: 'rod', tint: t.tint, buyable: true,
+  crafted({ id: t.id + '_rod', name: `${t.name} Rod`, category: 'tool', tab: 'gear', tier: t.tier, icon: 'rod', tint: t.tint,
     tool: { slot: 'rod', skill: 'angling', level: t.level, doublePct: 2.5 * t.tier }, desc: `Freshwater, coastal and rift-pool tackle. ${2.5 * t.tier}% chance of a double catch.` },
     { skill: 'artificing', group: 'Tackle', level: Math.min(99, t.level + 1), xp: t.xp, ticks: 4, inputs: [one(logId(t), 2), one('linen_bolt')] });
   crafted({ id: t.id + '_staff', name: `${t.name} Staff`, category: 'weapon', tab: 'gear', tier: t.tier, icon: 'staff', tint: t.tint,
@@ -736,6 +778,7 @@ const toolTierAt = (slot: ToolSlot | undefined, level: number) => (slot ? Object
 const pouchBatchAt = (level: number) => Object.values(ITEMS).reduce((b, i) => (i.tool?.slot === 'pouch' && i.tool.level <= level ? Math.max(b, i.tool.batch ?? 0) : b), 0);
 /** XP-earning completions per hour at the requirement level with an on-level tool (stones per hour at an altar). */
 export function paceActionsPerHour(a: ActionDefinition): number {
+  if (a.chop) return 6000 / FORESTRY.attemptTicks * a.chop.pi;   // chop model: attempts an hour × chance at the requirement
   const sp = SPEED[a.mode];
   const each = a.ticks / (sp ? Math.min(sp.max, sp.base + sp.perTier * toolTierAt(a.toolSlot, a.level)) : 1);
   let n = 6000 / each;
@@ -749,7 +792,7 @@ for (const a of Object.values(ACTIONS)) {
   const fam = FAMILY[familyKey(a)];
   if (!fam || a.mode === 'restore') continue;
   const bonus = a.inputs?.some(i => BOSS_PARTS.includes(i.item)) ? BOSS_RECIPE_BONUS : 1;
-  a.xp = tenth(targetRate(fam[0], a.level) * fam[1] * bonus / paceActionsPerHour(a));
+  a.xp = tenth(targetRate(fam[0], a.level) * fam[1] * bonus * (a.chop?.share ?? 1) / paceActionsPerHour(a));
 }
 // A restoration pays for the digging behind it: together they sit on the gathering curve.
 for (const a of Object.values(ACTIONS)) {
@@ -759,6 +802,13 @@ for (const a of Object.values(ACTIONS)) {
   a.xp = tenth(dig.xp * RELIC_RESTORE_SHARE / (1 - RELIC_RESTORE_SHARE) / relicsPerDig);
 }
 
+item({ id: 'forestry_cape', name: 'Skillcape of Forestry', category: 'trophy', tab: 'relics', tier: 8, value: 9900, icon: 'cape', tint: '#7FB069', desc: 'Awarded at Forestry 99. Its perk is always active.' });
+MILESTONES.push(
+  { id: 'forestry_25', skill: 'forestry', level: 25, name: 'Sure Grip', desc: '+5% chop chance.', mods: { forestryChancePct: 5 } },
+  { id: 'forestry_50', skill: 'forestry', level: 50, name: 'Keen Eye', desc: 'Runic Nests turn up 50% more often.', mods: { nestPct: 50 } },
+  { id: 'forestry_75', skill: 'forestry', level: 75, name: 'Grove Keeper', desc: 'Ancient grove trees regrow 25% faster (10 minutes to 7.5).', mods: { groveRegrowPct: 25 } },
+  { id: 'forestry_99', skill: 'forestry', level: 99, name: 'Skillcape of Forestry', desc: 'Felling Focus starts 50% more often, and a 5% chance of an extra log.', mods: { fellingMult: 0.5, extraLogPct: 5 }, cape: 'forestry_cape' },
+);
 // Every skill's 25 / 50 / 75 milestone also adds XP in that skill.
 for (const sk of SKILL_LIST) [25, 50, 75].forEach((level, i) => {
   const line = `+${MILESTONE_XP_PCT}% ${sk.name} XP.`;
@@ -865,7 +915,7 @@ blow('aether_flask_of_water', 75, [one('runic_ore'), one('aether_silk')], 4, 'Ru
 ACTIONS.mine_copper_ore.drops = [...(ACTIONS.mine_copper_ore.drops ?? []), drop('copper_sliver', 0.3)];
 for (const a of Object.values(ACTIONS)) {
   const add = (id: string, chance: number) => { a.drops = [...(a.drops ?? []), drop(id, chance)]; };
-  if (a.skill === 'forestry' && a.mode === 'gather') { add('pine_resin', 0.06); if (a.level >= 54) add('starlight_sawdust', 0.04); }
+  if (a.skill === 'forestry' && a.mode === 'gather') { add('pine_resin', 0.06 * (a.chop?.vine ? FORESTRY.vine.resinMult : 1)); if (a.level >= 54) add('starlight_sawdust', 0.04); }
   if (a.skill === 'quarrying' && a.mode === 'gather') add('quartz_dust', 0.06);
   if (a.skill === 'angling' && a.mode === 'gather' && a.level >= 40) add('deep_sea_fish_oil', 0.06);
   if (a.skill === 'soulbinding' && a.group === 'Pouches') add('soul_charm_dust', 0.08);

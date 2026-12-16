@@ -12,11 +12,12 @@ import {
   WARMTH_CAP_TICKS, xpFactor, xpGlobal, ctx,
 } from './core';
 import { ITEM_MAX_LEVEL, itemLevel, junkChance, owned, salvageRolls, toolPerk } from './aether';
+import { averageChance, effectiveChance, focusChance, FORESTRY, groveRegrow, groveTrees, groveUptime, rawChance } from '../data/forestry';
+import { opportunityFor } from '../data/opportunities';
 
 export const STAMINA_COST = STAMINA.cost;
 export const STAMINA_REGEN = STAMINA.regen;
-const FELLING_CHANCE = 0.05, FELLING_TICKS = 30, FELLING_SPEED = 1.25;
-const VEIN_CHANCE = 0.04, VEIN_TICKS = 20, VEIN_BURST = 5;
+const VEIN_BURST = 5;
 /** Pyromancy synergy: cooking beside a lit hearth. */
 export const WARM_COOK_XP = 1.1, WARM_BURN_REDUCE = 0.05;
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
@@ -39,7 +40,6 @@ export function actionSpeed(s: PlayerState, def: ActionDefinition, mods: Mods): 
   else if (def.skill === 'forestry') sp *= 1 + mods.forestrySpeedPct / 100;
   else if (def.skill === 'quarrying') sp *= 1 + mods.quarryingSpeedPct / 100;
   else if (def.skill === 'forging') sp *= 1 + mods.forgingSpeedPct / 100;
-  if (s.surge?.kind === 'felling' && def.skill === 'forestry') sp *= FELLING_SPEED;
   const hall = fx(s, 'speed', def.skill) + (forgemaster(s, def) ? 10 : 0);   // Runic Sanctum workshop serving this skill, and the Scrimshaw of the Forgemaster
   if (hall) sp *= 1 + hall / 100;
   const honed = toolPerk(s, def, 'honed'); // gizmo perk on the tool in use
@@ -61,12 +61,67 @@ export function doubleChance(s: PlayerState, def: ActionDefinition, mods: Mods =
   if (def.mode === 'craft') return ARTISAN_SKILLS.includes(def.skill) ? clamp(mods.doubleCraftPct / 100, 0, 1) : 0;   // Grandmaster Crafter Flask
   if (def.mode !== 'gather') return 0;
   let p = mods.doubleGatherPct;
+  if (def.skill === 'forestry') return clamp(Math.min(FORESTRY.extraLogCap, p + mods.extraLogPct) / 100, 0, 1);
   if (def.skill === 'angling') p += (def.toolSlot && s.toolbelt[def.toolSlot] ? ITEMS[s.toolbelt[def.toolSlot]!].tool?.doublePct ?? 0 : 0) + mods.doubleCatchPct + (activeBait(s)?.doublePct ?? 0);
   return clamp(p / 100, 0, 1);
 }
 /** Multiplier on bonus-drop chances: rare catches when Angling, relic finds when excavating. */
 export const rareMult = (s: PlayerState, def: ActionDefinition, mods: Mods) =>
   def.skill === 'angling' ? 1 + (mods.rareCatchPct + (activeBait(s)?.rarePct ?? 0)) / 100 : def.mode === 'excavate' ? 1 + mods.relicFindPct / 100 : 1;
+
+/** A drop's chance multiplier from the skill's own perks (Keen Eye: Runic Nests while felling). */
+const ownDropMult = (def: ActionDefinition, item: string, mods: Mods) => (def.skill === 'forestry' && item === 'runic_nest' ? 1 + mods.nestPct / 100 : 1);
+
+// ------------------------------------------------------------ Forestry chop model (formulas in data/forestry.ts)
+/** The summed chop-chance bonus B, in percent, before its cap: every speed-type bonus the game already has, the milestone and a tempered hatchet. */
+export function chopBonus(s: PlayerState, def: ActionDefinition, mods: Mods): number {
+  const hatchet = s.toolbelt.hatchet ? ITEMS[s.toolbelt.hatchet] : null;
+  return mods.gatherSpeedPct + mods.forestrySpeedPct + mods.skillSpeedPct + fx(s, 'speed', 'forestry') + 1.5 * toolPerk(s, def, 'honed')
+    + mods.forestryChancePct + (hatchet?.tool?.chancePct ?? 0);
+}
+/** Chance this attempt fells a log. `focus`: include a running Felling Focus (false for previews, which average it in). */
+export function chopChance(s: PlayerState, def: ActionDefinition, mods: Mods, focus = true): number {
+  const hatchet = s.toolbelt.hatchet ? ITEMS[s.toolbelt.hatchet] : null;
+  if (!def.chop || !hatchet?.tool?.power) return 0;
+  const p = effectiveChance(rawChance(def.chop.c, def.chop.pi, hatchet.tool.power, lvl(s, 'forestry')), chopBonus(s, def, mods));
+  return focus && s.surge?.kind === 'felling' ? focusChance(p) : p;
+}
+/** An ancient grove's saved circuit (created on first use). */
+export function groveState(s: PlayerState, def: ActionDefinition) {
+  return (s.gather.forestry.groves[def.id] ??= { at: 0, trees: [0, 1, 2].map(() => ({ cut: 0, regrow: 0 })) });
+}
+/** Index of the next standing grove tree in the circuit, starting from the one being worked, or -1 while every one regrows. */
+export function groveStanding(s: PlayerState, def: ActionDefinition): number {
+  const st = s.gather.forestry.groves[def.id], n = groveTrees(lvl(s, 'forestry'));
+  if (!st) return 0;
+  for (let k = 0; k < n; k++) { const i = (st.at + k) % n; if (st.trees[i].regrow <= 0) return i; }
+  return -1;
+}
+/** Felled grove trees regrow every tick, whatever the player is doing (also used in bulk for offline time). */
+export function forestryTick(s: PlayerState, ticks: number) {
+  for (const id in s.gather.forestry.groves) for (const t of s.gather.forestry.groves[id].trees) if (t.regrow > 0) t.regrow = Math.max(0, t.regrow - ticks);
+}
+/** One tick of felling: the grove window, then an attempt every FORESTRY.attemptTicks ticks. */
+function chopTick(s: PlayerState, a: SkillActivity, def: ActionDefinition) {
+  let target = def;
+  if (def.chop!.grove) {
+    const st = groveState(s, def), i = groveStanding(s, def);
+    if (i < 0) target = ACTIONS[def.chop!.grove.understory];
+    else {
+      st.at = i;
+      const tree = st.trees[i];
+      if (++tree.cut >= FORESTRY.grove.window) {   // the tree is felled: it regrows, and the woodcutter moves on round the circuit
+        tree.cut = 0;
+        tree.regrow = groveRegrow(collectMods(s).groveRegrowPct);
+        st.at = (i + 1) % groveTrees(lvl(s, 'forestry'));
+      }
+    }
+  }
+  if (++a.progress < FORESTRY.attemptTicks) return;
+  a.progress -= FORESTRY.attemptTicks;
+  const mods = collectMods(s);
+  if (rand(s) < chopChance(s, target, mods)) complete(s, a, target, mods, target !== def);
+}
 
 /** Blank Runestones imbued per action: two by hand, more with a Runic Pouch. */
 export const runeBatch = (s: PlayerState, mods: Mods) => 2 + (s.toolbelt.pouch ? ITEMS[s.toolbelt.pouch].tool?.batch ?? 0 : 0) + mods.runeBatch;
@@ -208,7 +263,7 @@ function complete(s: PlayerState, a: SkillActivity, def: ActionDefinition, mods:
     }
     const rare = rareMult(s, def, mods) * ranchRare(s) * trailRare(s);
     for (const d of def.drops ?? []) {
-      if (rand(s) < d.chance * rare) {
+      if (rand(s) < d.chance * rare * ownDropMult(def, d.item, mods)) {
         addItem(s, d.item, randInt(s, d.min, d.max));
         if (d.chance <= 0.05) { toast('cyan', `Found: ${ITEMS[d.item].name}`, ITEMS[d.item].icon); if (!ctx.silent) emit({ type: 'fx', kind: 'rare' }); }
       }
@@ -233,9 +288,8 @@ function complete(s: PlayerState, a: SkillActivity, def: ActionDefinition, mods:
   }
 
   if (!s.surge) {
-    const m = 1 + mods.surgeMult;
-    if (def.skill === 'forestry' && def.mode === 'gather' && rand(s) < FELLING_CHANCE * m) s.surge = { kind: 'felling', ticks: FELLING_TICKS, empowered: false };
-    else if (def.skill === 'quarrying' && rand(s) < VEIN_CHANCE * m) s.surge = { kind: 'vein', ticks: VEIN_TICKS, empowered: false };
+    const o = opportunityFor(def);
+    if (o && rand(s) < o.chance * (1 + mods.surgeMult + (o.multKey ? mods[o.multKey] : 0))) s.surge = { kind: o.id, ticks: o.ticks, empowered: false };
   }
   if (def.skill === 'quarrying') s.stamina = Math.max(0, s.stamina - STAMINA_COST);
   trailProgress(s, 'skill', def.id, def.mode === 'imbue' ? n : 1);
@@ -257,6 +311,7 @@ export function skillTick(s: PlayerState, a: SkillActivity) {
     if (s.stamina < STAMINA_COST) { a.resting = true; return; }
   }
 
+  if (def.chop) { chopTick(s, a, def); return; }
   const mods = collectMods(s);
   a.progress += actionSpeed(s, def, mods);
   if (a.progress >= def.ticks) {
@@ -303,13 +358,23 @@ export interface Rates {
 /** Hourly preview of an action as it would run right now. */
 export function ratesFor(s: PlayerState, def: ActionDefinition): Rates {
   const mods = collectMods(s);
-  let speed = actionSpeed(s, def, mods);
-  if (def.skill === 'forestry' && def.mode === 'gather') {
-    // Felling Focus comes and goes by itself (5% of fells start 30 ticks at +25% speed): the preview carries its average, not its current state.
-    const calm = speed / (s.surge?.kind === 'felling' ? FELLING_SPEED : 1), between = def.ticks / calm / (FELLING_CHANCE * (1 + mods.surgeMult));
-    speed = calm * (1 + (FELLING_SPEED - 1) * FELLING_TICKS / (FELLING_TICKS + between));
+  if (def.chop?.grove) {
+    // An ancient grove: grove trees stand for a steady share of the time (data/forestry.ts groveUptime); the understory fills the rest.
+    const u = groveUptime(groveTrees(lvl(s, 'forestry')), groveRegrow(mods.groveRegrowPct));
+    const g = rateOf(s, def, mods), b = rateOf(s, ACTIONS[def.chop.grove.understory], mods);
+    const mix = (k: keyof Rates) => u * g[k] + (1 - u) * b[k];
+    return { perHour: mix('perHour'), xpHr: mix('xpHr'), gcHr: mix('gcHr'), itemsHr: mix('itemsHr'), seconds: g.seconds, burn: 0, double: g.double };
   }
-  const ticksEach = def.ticks / speed;
+  return rateOf(s, def, mods);
+}
+/** Preview of one action as it would run right now (a grove is blended with its understory by ratesFor). */
+function rateOf(s: PlayerState, def: ActionDefinition, mods: Mods): Rates {
+  let ticksEach: number;
+  if (def.chop) {
+    // Felling Focus comes and goes by itself: the preview carries its average (data/forestry.ts averageChance), not its current state.
+    const pAvg = averageChance(chopChance(s, def, mods, false), mods.surgeMult + mods.fellingMult);
+    ticksEach = pAvg > 0 ? FORESTRY.attemptTicks / pAvg : Infinity;
+  } else ticksEach = def.ticks / actionSpeed(s, def, mods);
   let perHour = 6000 / ticksEach;
   if (def.skill === 'quarrying') {
     const work = Math.floor(STAMINA_MAX / STAMINA_COST) * ticksEach;
@@ -330,7 +395,7 @@ export function ratesFor(s: PlayerState, def: ActionDefinition): Rates {
       itemsEach += q;
       gcEach += ITEMS[o.item].value * q;
     }
-    for (const d of def.drops ?? []) gcEach += ITEMS[d.item].value * d.chance * rare * (d.min + d.max) / 2;
+    for (const d of def.drops ?? []) gcEach += ITEMS[d.item].value * d.chance * rare * ownDropMult(def, d.item, mods) * (d.min + d.max) / 2;
     if (def.salvage) { gcEach += def.salvage.rolls; itemsEach += def.salvage.rolls; } // every component and every piece of junk is worth 1 GC
   }
   for (const i of def.inputs ?? []) gcEach -= ITEMS[i.item].value * i.qty * n;

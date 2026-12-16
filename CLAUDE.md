@@ -34,7 +34,8 @@ bun run dev            # build + serve on :5173 + rebuild on change (no type-che
 bun run build          # tsc (strict) + bundle + inline + copy public/ → dist/
 bun run preview        # serve dist/ on :4173
 bun run typecheck      # tsc -p .
-bun run test           # tools/sim.ts, tools/pacing.ts, then tools/art/check.ts
+bun run test           # tools/sim.ts, tools/pacing.ts, tools/balance/forestry.ts, then tools/art/check.ts
+bun run balance        # Forestry balance calculator with its tables
 bun run test:browser   # build, serve, run every headless browser check (or name some: responsive art crawl@mobile …)
 bun run art:import     # art-inbox/ → public/assets/art/ (crop, resize, WebP, style check) + manifest sync
 bun run art:sync       # rewrite the generated block of src/data/artManifest.ts from the files on disk
@@ -164,6 +165,14 @@ tab slept more than 30 seconds it calls `simulateOffline()` instead.
   Ward Scrolls, Charge Cells, unchecked creatures, clues, caskets, Fortunate items, mega-rares, sigils,
   Superior gear. Skyport trade goods are never stocked by the Exchange.
 - Every Aetheric component is worth 1 GC, so disassembly cannot return more than the goods were worth.
+- Gathering tools (`GATHERING_TOOL_SLOTS`) are crafted, never bought: `canBuy()` filters the Exchange stock and `buy()`
+  rejects them whatever `buyable` says. Players may still sell them. The starting kit in `newPlayer()` is the only exception.
+
+**Forestry** (`src/data/forestry.ts`, `docs/FORESTRY.md`) does not use `actionSpeed`: a chop action (`def.chop`) attempts
+every 4 ticks and succeeds with `effectiveChance(rawChance(c, π, power, level), B)`. Each tree's `π` in `TIMBERS` is a
+calibration constant; the pacing pass prices chop XP from `1500 × π`. Speed mods become chop-chance points (`chopBonus`).
+Grove timers live in `gather.forestry.groves` and run on every tick (`forestryTick`). Check any change with
+`bun run balance`, which must agree with `ratesFor` to rounding error.
 
 ## 7. Saves and migration
 
@@ -184,7 +193,7 @@ Adding persistent state:
 
 `tools/fixtures/*.json` are frozen saves from an early build. Do not regenerate them: being old is their job.
 
-Migrations so far worth knowing: Farming XP is seeded from Apothecary XP for saves written before Farming existed;
+Migrations so far worth knowing: a save from before the Forestry rebuild (no `gather`) gets the Skillcape of Forestry once if it is already 99; Farming XP is seeded from Apothecary XP for saves written before Farming existed;
 crop plots are never removed once open; the Skyport opens on load if its gate and Dockyard are already met.
 
 ## 8. Registries
@@ -430,6 +439,7 @@ carries the Apple meta tags. There is no service worker; add one only together w
 | Tool | What it checks |
 | --- | --- |
 | `tools/sim.ts` | XP table; Exchange arbitrage; rates per method; drop-rate statistics; boss win rates; 12-hour offline runs and replay determinism; every subsystem's rules; every save migration. Ends with `all checks passed`. |
+| `tools/balance/forestry.ts` | Forestry calculator: hours by profile, Felling Focus, hatchet upgrades, Heartwood; composition checked against `ratesFor`. Ends with `all forestry balance checks passed`. |
 | `tools/pacing.ts` | Hours 1→99 for every skill in every gear profile; combat simulated tick by tick; Sanctum bands. Ends with `all pacing checks passed`. |
 | `tools/art/check.ts` | Every manifest entry has a file and every file an entry; paths relative; stored sizes and byte budgets; every item, creature, boss and workshop resolves; unknown ids resolve to `null`. Ends with `all art checks passed`. |
 | `tools/art.mjs` | Custom art in the browser at three sizes: all pictures load, lazy and eager placement, no layout shift on delayed load, Built-In Icons Only, broken-picture fallback, style bible on every file, tick rate. |
