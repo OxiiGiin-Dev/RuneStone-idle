@@ -22,7 +22,7 @@ p   = min(0.95, q (1 + min(B, 60) / 100))
 - `π` (per tree, frozen in `TIMBERS`) is the chance at the tree's requirement with the best untempered hatchet of that level.
   `c` is derived from it in `content.ts` (`treeConstant`). They are calibration constants: changing one moves that tree's pace.
 - `B` is the summed chance bonus (percent): gathering/Forestry/skilling speed mods, Sanctum `speed` fx, 1.5 per Honed rank,
-  Sure Grip (+5 at 25) and a tempered hatchet (+4). It is capped at 60.
+  Keen Edge (Forester's Lodge, +1.5 a rank) and a tempered hatchet (+4). It is capped at 60.
 - XP per log is set by the pacing pass from `1500 · π` attempts-and-successes per hour at the tree's own level; vines and groves
   use a 1.15 share of the gathering curve.
 
@@ -48,7 +48,7 @@ stacked, level 60). Idle and offline rates move by under 1.3% on any method (hou
 
 - **Vines** (Thornvine 28, Stranglevine 68): no logs; three times the Runic Nest chance and twice the resin; 1.15 share.
 - **Ancient groves** (Yew 45, Spiritwood 70, Starwood 90): a circuit of grove trees (1, 2 at 60, 3 at 80). A grove tree can be
-  worked for 500 ticks, then regrows for 1,000 (750 with Grove Keeper at 75). While every grove tree regrows, the player works
+  worked for 500 ticks, then regrows for 1,000 (Grove Renewal makes it up to 9% faster). While every grove tree regrows, the player works
   the grove's own base tree (the understory). Regrowth runs on every tick, whatever the player does, and offline in bulk.
   State: `PlayerState.gather.forestry.groves[actionId] = { at, trees: [{ cut, regrow }] }`.
 - **Heartwood**: 1 per 200 grove-tree logs (`FORESTRY.grove.heartwoodChance`, 0.5%) (never from the understory or ordinary trees), not multiplied by extra-log or
@@ -68,11 +68,35 @@ out (Bronze hatchet, pickaxe and mattock, Ash rod).
 Runesteel 20, Drakeforged 30, Aetherium 40, Sunforged 50, Abyssal Aetherite 60) make a tempered hatchet: same power and
 level, +4 chop chance, value = inputs × 1.06. A tempered hatchet cannot be tempered again.
 
-## Milestones and the cape
+## The Forester's Lodge and the cape
 
-25 Sure Grip (+5 chop chance) · 50 Keen Eye (+50% Runic Nests) · 75 Grove Keeper (grove regrowth −25%) · 99 Skillcape of
-Forestry (Felling Focus 50% more often, +5% extra-log chance, cap 50%). A save written before the rebuild that already has
-Forestry 99 gets the cape once on load (guarded by the absence of `gather` and by the Collection Log).
+The automatic 25/50/75 Forestry milestones (Sure Grip, Keen Eye, Grove Keeper, and the +4% XP rows) are gone. Forestry's permanent
+bonuses are bought with Runic Tokens (about one per two hours of eligible training, account-wide) at the Forester's Lodge: twelve
+upgrades, 245 tokens in all (3-rank upgrades cost 1/3/6, 5-rank 1/3/6/10/15; no level requirement, any order, no respec).
+Definitions are in `src/data/shops.ts`; purchases in `src/engine/tokens.ts`.
+
+| Upgrade | Ranks | Per rank | Kind |
+| --- | --- | --- | --- |
+| Keen Edge | 3 | +1.5 chop-chance points (into the 56 pool) | additive |
+| Swift Felling | 3 | +1% faster swings (into the 56 pool) | additive |
+| Bountiful Harvest | 3 | +1% extra-log chance | additive |
+| Timber Wisdom | 5 | +1% Forestry XP | additive |
+| Nest Seeker | 5 | +4% Runic Nest chance | relative |
+| Felling Awareness | 3 | +4% Felling Focus frequency | relative |
+| Focused Precision | 3 | +3% Focus reward XP | relative |
+| Vine Specialist | 5 | +1.5% vine XP | additive |
+| Canopy Forager | 5 | +4% vine nest chance | relative |
+| Ancient Endurance | 3 | +5% grove harvesting window | relative |
+| Grove Renewal | 3 | 3% faster grove regrowth | relative |
+| Heartwood Instinct | 5 | +4% Heartwood chance | relative |
+
+Pacing with a full Lodge reproduces the old milestone-era hours (about 293 h fully buffed, 274 h strongest non-Sanctum); with no ranks
+Forestry is slower (482 h unbuffed, inside the 504 h ceiling). `bun tools/balance/forestry.ts` section 6 tabulates each upgrade.
+Known findings (awaiting a design decision): Keen Edge and Swift Felling add nothing once the pool is already at 56 (Sanctum + Haste +
+Lodge), and Ancient Endurance / Grove Renewal add nothing at Forestry 80+ (three trees already give 100% grove uptime).
+
+The level-99 Skillcape of Forestry is separate and needs no tokens (Felling Focus 50% more often, +5% extra-log chance, cap 50%). A save
+written before the rebuild that already has Forestry 99 gets the cape once on load (guarded by the absence of `gather` and by the Collection Log).
 
 ## Balance
 
@@ -83,7 +107,7 @@ hatchet; the calculator checks itself against the preview.
 ## The chop-chance bonus cap: 56 + 4
 
 **Rule (approved).** Every chop-chance bonus except a tempered hatchet (gathering, Forestry and skilling speed, the Timber Lodge,
-Honed, Sure Grip) forms the *pool*, capped at **56** points. A tempered hatchet adds its own **4** on top. The total never passes
+Honed, Keen Edge, Swift Felling) forms the *pool*, capped at **56** points. A tempered hatchet adds its own **4** on top. The total never passes
 **60** (`FORESTRY.chanceBonusCap`). In code (`src/data/forestry.ts`):
 
 ```

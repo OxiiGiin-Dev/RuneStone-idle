@@ -6,8 +6,10 @@ import { BUILDINGS } from '../../src/data/sanctum';
 import { XP_TABLE, newPlayer } from '../../src/engine/core';
 import type { PlayerState, SkillId } from '../../src/types';
 
+import { FORESTERS_LODGE } from '../../src/data/shops';
 export type Profile = 'bare' | 'geared' | 'full';
-export interface BenchOpts { sanctum?: number; draught?: string | null; tempered?: boolean }
+/** `lodge`: ranks bought in the Forester's Lodge: 'half' = half of every upgrade's ranks (rounded down), 'full' = all of them. */
+export interface BenchOpts { sanctum?: number; draught?: string | null; tempered?: boolean; lodge?: 'half' | 'full' }
 const FEAST = 'feast_leviathan_sunfeast';
 
 /** Best hatchet (or other tool) usable at `level`: on a tier tie the later metal, which has more power. */
@@ -21,6 +23,7 @@ export function bench(skill: SkillId, level: number, profile: Profile, o: BenchO
   if (o.sanctum) for (const b of BUILDINGS) s.sanctum.tiers[b.id] = o.sanctum;
   if (profile !== 'bare') for (const id in s.skills) s.skills[id as SkillId].xp = XP_TABLE[99];
   s.skills[skill].xp = XP_TABLE[level];
+  if (o.lodge) for (const u of FORESTERS_LODGE.upgrades) s.shop[u.id] = o.lodge === 'full' ? u.max : Math.floor(u.max / 2);
   if (o.draught) s.buffs.push({ id: o.draught, ticks: 1e9 });
   for (const slot of ['hatchet', 'pickaxe', 'mattock', 'rod', 'harpoon', 'pouch'] as const) s.toolbelt[slot] = bestTool(slot, level, slot === 'hatchet' && !!o.tempered);
   if (profile !== 'bare' && level >= 40) {

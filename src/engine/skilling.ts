@@ -12,7 +12,7 @@ import {
   WARMTH_CAP_TICKS, xpFactor, xpGlobal, ctx,
 } from './core';
 import { ITEM_MAX_LEVEL, itemLevel, junkChance, owned, salvageRolls, toolPerk } from './aether';
-import { averageChance, bonusTotal, effectiveChance, focusChance, FORESTRY, groveRegrow, groveTrees, groveUptime, rawChance } from '../data/forestry';
+import { averageChance, bonusTotal, effectiveChance, focusChance, FORESTRY, groveRegrow, groveWindow, groveTrees, groveUptime, rawChance } from '../data/forestry';
 import { opportunityFor } from '../data/opportunities';
 
 export const STAMINA_COST = STAMINA.cost;
@@ -70,7 +70,9 @@ export const rareMult = (s: PlayerState, def: ActionDefinition, mods: Mods) =>
   def.skill === 'angling' ? 1 + (mods.rareCatchPct + (activeBait(s)?.rarePct ?? 0)) / 100 : def.mode === 'excavate' ? 1 + mods.relicFindPct / 100 : 1;
 
 /** A drop's chance multiplier from the skill's own perks (Keen Eye: Runic Nests while felling). */
-const ownDropMult = (def: ActionDefinition, item: string, mods: Mods) => (def.skill === 'forestry' && item === 'runic_nest' ? 1 + mods.nestPct / 100 : 1);
+const ownDropMult = (def: ActionDefinition, item: string, mods: Mods) => def.skill !== 'forestry' ? 1
+  : item === 'runic_nest' ? 1 + (mods.nestPct + (def.chop?.vine ? mods.vineNestPct : 0)) / 100   // Nest Seeker on every method, Canopy Forager on vines as well (added, relative to the base chance)
+  : item === 'heartwood' ? 1 + mods.heartwoodPct / 100 : 1;                                       // Heartwood Instinct
 
 // ------------------------------------------------------------ Forestry chop model (formulas in data/forestry.ts)
 /** The chop-chance bonus in percent, before its cap, in two parts: `pool` (every speed-type bonus the game already has, Honed and the milestone) and
@@ -115,7 +117,7 @@ function chopTick(s: PlayerState, a: SkillActivity, def: ActionDefinition) {
     else {
       st.at = i;
       const tree = st.trees[i];
-      if (++tree.cut >= FORESTRY.grove.window) {   // the tree is felled: it regrows, and the woodcutter moves on round the circuit
+      if (++tree.cut >= groveWindow(collectMods(s).groveWindowPct)) {   // the tree is felled: it regrows, and the woodcutter moves on round the circuit
         tree.cut = 0;
         tree.regrow = groveRegrow(collectMods(s).groveRegrowPct);
         st.at = (i + 1) % groveTrees(lvl(s, 'forestry'));
@@ -248,7 +250,7 @@ function complete(s: PlayerState, a: SkillActivity, def: ActionDefinition, mods:
   let yieldMult = 1, xpMult = 1;
   if (def.mode === 'gather') {
     if (rand(s) < doubleChance(s, def, mods)) yieldMult = 2;
-    if (s.surge?.kind === 'felling' && s.surge.empowered && def.skill === 'forestry') { yieldMult *= 2; xpMult = 2; }
+    if (s.surge?.kind === 'felling' && s.surge.empowered && def.skill === 'forestry') { yieldMult *= 2; xpMult = 2 * (1 + mods.focusXpPct / 100); }
   }
   if (def.mode === 'cook' && mods.doubleCookPct > 0 && rand(s) < mods.doubleCookPct / 100) yieldMult = 2;
   if (def.mode === 'craft' && mods.doubleCraftPct > 0 && rand(s) < doubleChance(s, def, mods)) yieldMult = 2;
@@ -259,6 +261,7 @@ function complete(s: PlayerState, a: SkillActivity, def: ActionDefinition, mods:
   const proc = fx(s, 'proc', def.skill) + ranchProc(s, def.skill) + (forgemaster(s, def) ? 10 : 0);
   if (proc > 0 && rand(s) * 100 < proc) { xpMult *= 2; if (HAUL_MODES.includes(def.mode)) yieldMult *= 2; }
   if (def.skill === 'runecrafting') xpMult *= 1 + mods.runecraftingXpPct / 100;
+  if (def.chop?.vine) xpMult *= 1 + mods.vineXpPct / 100;   // Vine Specialist
   if (def.skill === 'relicLore' && scrimOn(s) === 'whispers') xpMult *= 1.1;
 
   {
@@ -369,7 +372,7 @@ export function ratesFor(s: PlayerState, def: ActionDefinition): Rates {
   const mods = collectMods(s);
   if (def.chop?.grove) {
     // An ancient grove: grove trees stand for a steady share of the time (data/forestry.ts groveUptime); the understory fills the rest.
-    const u = groveUptime(groveTrees(lvl(s, 'forestry')), groveRegrow(mods.groveRegrowPct));
+    const u = groveUptime(groveTrees(lvl(s, 'forestry')), groveRegrow(mods.groveRegrowPct), groveWindow(mods.groveWindowPct));
     const g = rateOf(s, def, mods), b = rateOf(s, ACTIONS[def.chop.grove.understory], mods);
     const mix = (k: keyof Rates) => u * g[k] + (1 - u) * b[k];
     return { perHour: mix('perHour'), xpHr: mix('xpHr'), gcHr: mix('gcHr'), itemsHr: mix('itemsHr'), seconds: g.seconds, burn: 0, double: g.double };
@@ -396,7 +399,7 @@ function rateOf(s: PlayerState, def: ActionDefinition, mods: Mods): Rates {
   const rare = rareMult(s, def, mods);
   const warmCook = def.skill === 'provisioning' && s.warmth.ticks > 0 ? WARM_COOK_XP : 1;
   const proc = (fx(s, 'proc', def.skill) + ranchProc(s, def.skill) + (forgemaster(s, def) ? 10 : 0)) / 100;
-  const xpEach = def.xp * n * (def.skill === 'runecrafting' ? 1 + mods.runecraftingXpPct / 100 : 1) * (ARTISAN_SKILLS.includes(def.skill) ? 1 + mods.artisanXpPct / 100 : 1) * (1 + proc);
+  const xpEach = def.xp * n * (def.skill === 'runecrafting' ? 1 + mods.runecraftingXpPct / 100 : 1) * (ARTISAN_SKILLS.includes(def.skill) ? 1 + mods.artisanXpPct / 100 : 1) * (def.chop?.vine ? 1 + mods.vineXpPct / 100 : 1) * (1 + proc);
   let gcEach = 0, itemsEach = 0;
   {
     for (const o of def.outputs ?? []) {

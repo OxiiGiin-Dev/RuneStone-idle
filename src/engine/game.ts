@@ -9,7 +9,7 @@ import {
 } from './core';
 import { combatTick, drinkPotion, eatFood, endCombat } from './combat';
 import { forestryTick, skillTick } from './skilling';
-import { FORESTRY } from '../data/forestry';
+import { FORESTRY, groveWindow } from '../data/forestry';
 import { migrateIds } from './migrate';
 import { backfillLog, checkCapes } from './codex';
 import { RESTED_CAP, sanctumRun } from './sanctum';
@@ -21,12 +21,19 @@ import { clueId, MEGA_IDS, TIER_INDEX } from '../data/trails';
 import { BUILDING, fx, TIERS, WORKERS } from '../data/sanctum';
 import { OFFLINE_SIPHON_WINDOW } from '../data/pace';
 import { BESTIARY, LOG_KEYS } from '../data/codex';
+import { tokenRollTicks } from '../data/tokens';
+import { UPGRADES } from '../data/shops';
+import { tokenTick, trainingTick } from './tokens';
 import { aetherTick, augmentable, ITEM_MAX_XP, loadCell, machineAccepts, machineRun, pruneAugments } from './aether';
 
 // ============================================================ the tick
 /** Advance the whole simulation by one 600 ms tick. Pure game logic: no DOM,
  *  no clocks — the same function drives live play and offline catch-up. */
 export function tick(s: PlayerState) {
+  tickWorld(s);
+  if (trainingTick(s)) tokenTick(s);   // eligible training time earns Runic Tokens (engine/tokens.ts), live and away alike
+}
+function tickWorld(s: PlayerState) {
   s.tick++;
   if (s.buffs.length) s.buffs = s.buffs.filter(b => --b.ticks > 0);
   if (s.warmth.ticks > 0 && --s.warmth.ticks <= 0) s.warmth.pct = 0;
@@ -107,7 +114,7 @@ export function simulateOffline(s: PlayerState, awayMs: number): OfflineSummary 
   const prev = { silent: ctx.silent, listener: ctx.listener, offline: ctx.offline };
   ctx.silent = true;
   ctx.offline = true;
-  const siphons = s.offSiphon.n;
+  const siphons = s.offSiphon.n, tokens0 = s.runic.earned;
   ctx.listener = (e: GameEvent) => {
     if (e.type === 'death') sum.died = true;
     else if (e.type === 'teleport') sum.teleported = true;
@@ -152,6 +159,7 @@ export function simulateOffline(s: PlayerState, awayMs: number): OfflineSummary 
   if (fx(s, 'rested') > 0) s.sanctum.rested = Math.min(RESTED_CAP, s.sanctum.rested + Math.floor(ticks / 5));
   sum.trailSteps = s.trails.steppedAway ?? 0; delete s.trails.steppedAway;
   sum.siphons = Math.max(0, s.offSiphon.n - siphons);
+  sum.tokens = s.runic.earned - tokens0;
   return sum;
 }
 
@@ -377,6 +385,8 @@ export function deserialize(json: string): PlayerState {
   }
   s.charge = Math.max(0, Math.min(CHARGE_CAP, num(raw.charge, 0)));
   s.autoSiphon = raw.autoSiphon !== false;
+  { const r = raw.runic ?? {}; s.runic = { tokens: Math.max(0, Math.floor(num(r.tokens, 0))), earned: Math.max(0, Math.floor(num(r.earned, 0))), ticks: Math.max(0, Math.min(tokenRollTicks() - 1, Math.floor(num(r.ticks, 0)))), rng: num(r.rng, s.rng ^ 0x5EED7041) | 0 };   // an old save has no token stream yet: derive one from its own seed, so loading it twice gives the same game
+    s.shop = {}; for (const id in raw.shop ?? {}) { const u = UPGRADES[id], n = Math.max(0, Math.min(u?.max ?? 0, Math.floor(num(raw.shop[id], 0)))); if (u && n > 0) s.shop[id] = n; } }
   s.offSiphon = { ticks: Math.max(0, Math.min(OFFLINE_SIPHON_WINDOW, Math.floor(num(raw.offSiphon?.ticks, 0)))), n: Math.max(0, Math.floor(num(raw.offSiphon?.n, 0))) };
   const m = raw.machine ?? {};
   s.machine = { mode: m.mode === 'alchemy' || m.mode === 'condense' ? m.mode : 'off', item: m.item && machineAccepts(ITEMS[m.item]) ? m.item : null, progress: Math.max(0, num(m.progress, 0)) };
@@ -399,7 +409,7 @@ export function deserialize(json: string): PlayerState {
     if (!ACTIONS[id]?.chop?.grove) continue;
     const g = groves[id];
     s.gather.forestry.groves[id] = { at: Math.max(0, Math.min(2, Math.floor(num(g?.at, 0)))),
-      trees: [0, 1, 2].map(i => ({ cut: Math.max(0, Math.min(FORESTRY.grove.window - 1, Math.floor(num(g?.trees?.[i]?.cut, 0)))), regrow: Math.max(0, Math.min(FORESTRY.grove.regrow, Math.floor(num(g?.trees?.[i]?.regrow, 0)))) })) };
+      trees: [0, 1, 2].map(i => ({ cut: Math.max(0, Math.min(groveWindow(100) - 1, Math.floor(num(g?.trees?.[i]?.cut, 0)))), regrow: Math.max(0, Math.min(FORESTRY.grove.regrow, Math.floor(num(g?.trees?.[i]?.regrow, 0)))) })) };
   }
   if (!raw.gather && typeof raw.tick === 'number' && raw.tick > 0) migrationNotes.push(`Forestry has been rebuilt: every 2.4 seconds you swing and roll a chop chance, and your hatchet's power now matters. Vines and three Ancient Groves have opened, hatchets can be tempered with Heartwood at Forging, and harpoons and rods are now made, not bought. Your logs, hatchets and XP are untouched.`);
   const c = raw.combat ?? {};

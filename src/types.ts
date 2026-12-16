@@ -126,6 +126,18 @@ export interface StatMods {
   fellingMult?: number;
   /** Forestry: chance (percent) of an extra log. */
   extraLogPct?: number;
+  /** Forestry: added to the XP multiplier of Forestry (percent; the Forester's Lodge's Timber Wisdom). */
+  forestryXpPct?: number;
+  /** Forestry: more XP from vine methods (percent). */
+  vineXpPct?: number;
+  /** Forestry: a seized Felling Focus gives this much more XP (percent, relative). */
+  focusXpPct?: number;
+  /** Forestry: vines turn up Runic Nests this much more often (percent, relative, added to `nestPct`). */
+  vineNestPct?: number;
+  /** Forestry: each ancient grove tree lasts this much longer (percent). */
+  groveWindowPct?: number;
+  /** Forestry: Heartwood turns up this much more often (percent, relative). */
+  heartwoodPct?: number;
   quarryingSpeedPct?: number;
   forgingSpeedPct?: number;
   /** +40 = relic materials and damaged relics are found 40% more often. */
@@ -555,6 +567,10 @@ export interface PlayerState {
   autoSiphon: boolean;
   /** Auto-siphons made while away in the current 12-hour offline window (they taper: 100% / 60% / 25%). */
   offSiphon: { ticks: number; n: number };
+  /** Runic Tokens: the account-wide upgrade currency. `tokens` is the balance, `earned` the lifetime total, `ticks` the partial roll block (eligible ticks, saved so time is neither lost nor repeated), `rng` the token stream. */
+  runic: { tokens: number; earned: number; ticks: number; rng: number };
+  /** Skill shop upgrades bought: upgrade id → rank. */
+  shop: Record<string, number>;
   machine: MachineState;
   /** The Aethertech starter cache has been handed out. */
   aetherCache: boolean;
@@ -599,6 +615,8 @@ export interface OfflineSummary {
   died: boolean;
   teleported: boolean;
   stoppedReason: string | null;
+  /** Runic Tokens earned while away. */
+  tokens?: number;
   /** Auto-siphons made while away (these taper). */
   siphons?: number;
   /** Trail steps finished while away. */

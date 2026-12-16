@@ -19,6 +19,8 @@ import { BEANS, COMPOST, PLOTS, PEN_NAMES, PEN_ROOM, RANCH_SHOP, SEED, SEEDS, SP
 import { blightChance, buyRanch, collect, compost, fill, growTicks, harvest, harvestAll, house, plant, ranchReady, ripe, sellAnimal, setTotem, stageTicks, sundrop } from '../engine/ranch';
 import { allArt, ART_ROOT, entityArt, headerArt, itemArt, sanctumArt, skillArt, wingArt } from '../data/artManifest';
 import { GREENFINGER, grimy, HERB_IDS, PLOT_LEVELS, unf } from '../data/ranch';
+import { shopOf, UPGRADES } from '../data/shops';
+import { buyUpgrade, nextCost, rankOf, ranksIn } from '../engine/tokens';
 import { cleanName, fromSaveText, offlineCapTicks, toBase64 } from '../engine/game';
 import { CATEGORIES, LIVE_SKILLS, SKILL_LIST, SKILLS } from '../data/skills';
 import {
@@ -35,7 +37,7 @@ import {
   activityLabel, buy, buyPrice, buyReward, consume, deserialize, dismiss, equip, familiarTicks, migrationNotes, moveBar, openItem, sell, sellPrice, serialize,
   simulateOffline, slotRelic, stopActivity, summon, tick, toggleBar, unequip, unslotRelic,
 } from '../engine/game';
-import { FORESTRY, groveRegrow, groveTrees, groveUptime, poolCap } from '../data/forestry';
+import { FORESTRY, groveRegrow, groveTrees, groveUptime, groveWindow, poolCap } from '../data/forestry';
 import { actionSpeed, blocker, catchBreath, chainBlocker, chainRates, chopBonusApplied, chopChance, groveStanding, stepFor, ratesFor, runeBatch, runeMult, salvagePreview, seizeSurge, startAction } from '../engine/skilling';
 import { CREST, icon } from './icons';
 import { close as closeInspect, initInspect, inspecting, sync as syncInspect, toggle as toggleInspect } from './inspect';
@@ -290,7 +292,9 @@ function groupsFor(skill: SkillId) {
   if (skill === 'relicLore') g.push('Relic Powers');
   if (skill === 'soulbinding') g.unshift('Familiars');
   if (skill === 'farming') g.unshift('Crop Plots');
-  if (MILESTONES.some(m => m.skill === skill)) g.push('Milestones');
+  const shop = shopOf(skill);
+  if (shop) g.push(shop.name);                                              // a skill with an upgrade shop sells its permanent upgrades there instead of awarding milestones
+  else if (MILESTONES.some(m => m.skill === skill)) g.push('Milestones');
   return g;
 }
 const curGroup = (skill: SkillId) => { const g = groupsFor(skill); return g.includes(ui.group[skill]) ? ui.group[skill] : g[0] ?? ''; };
@@ -459,11 +463,11 @@ function actionCard(def: ActionDefinition) {
 
 /** Status of an ancient grove circuit: the tree being cut, regrowth, uptime and Heartwood. */
 function groveLine(def: ActionDefinition, on: boolean) {
-  const L = lvl(S, 'forestry'), n = groveTrees(L), R = groveRegrow(collectMods(S).groveRegrowPct), st = S.gather.forestry.groves[def.id];
+  const L = lvl(S, 'forestry'), n = groveTrees(L), gm = collectMods(S), R = groveRegrow(gm.groveRegrowPct), W = groveWindow(gm.groveWindowPct), st = S.gather.forestry.groves[def.id];
   const i = groveStanding(S, def), under = ACTIONS[def.chop!.grove!.understory];
   const regrowing = st ? st.trees.slice(0, n).filter(t => t.regrow > 0).map(t => t.regrow) : [];
-  const now = !on ? '' : i < 0 ? `Cutting the ${under.name} understory · next grove tree in ${clock(Math.min(...regrowing))}` : `Grove tree ${i + 1} of ${n} · ${clock(FORESTRY.grove.window - (st?.trees[i].cut ?? 0))} left${regrowing.length ? ` · next regrows in ${clock(Math.min(...regrowing))}` : ''}`;
-  return `<div class="act-s dim">${now ? `<span class="cy">${now}</span> · ` : ''}${n} grove tree${n > 1 ? 's' : ''} in the circuit${n < 3 ? ` (${n + 1} at Forestry ${FORESTRY.grove.circuit[n][0]})` : ''}, each cut ${clock(FORESTRY.grove.window)} then regrowing ${clock(R)}: grove trees ${Math.round(groveUptime(n, R) * 100)}% of the time, ${under.name} the rest · Heartwood 1 in ${Math.round(1 / FORESTRY.grove.heartwoodChance)} grove logs</div>`;
+  const now = !on ? '' : i < 0 ? `Cutting the ${under.name} understory · next grove tree in ${clock(Math.min(...regrowing))}` : `Grove tree ${i + 1} of ${n} · ${clock(W - (st?.trees[i].cut ?? 0))} left${regrowing.length ? ` · next regrows in ${clock(Math.min(...regrowing))}` : ''}`;
+  return `<div class="act-s dim">${now ? `<span class="cy">${now}</span> · ` : ''}${n} grove tree${n > 1 ? 's' : ''} in the circuit${n < 3 ? ` (${n + 1} at Forestry ${FORESTRY.grove.circuit[n][0]})` : ''}, each cut ${clock(W)} then regrowing ${clock(R)}: grove trees ${Math.round(groveUptime(n, R, W) * 100)}% of the time, ${under.name} the rest · Heartwood 1 in ${Math.round(1 / (FORESTRY.grove.heartwoodChance * (1 + gm.heartwoodPct / 100)))} grove logs</div>`;
 }
 
 function relicPowers() {
@@ -475,6 +479,25 @@ function relicPowers() {
       ${got ? `<button class="btn ${on ? '' : 'gold'}" data-act="${on ? 'unslot' : 'slot'}" data-id="${r.id}">${on ? 'Remove' : 'Slot'}</button>` : `<span class="lockic">${icon('lock')}</span>`}</div>`;
   }).join('');
   return `<p class="note">Up to three Relic Powers apply account-wide. You have <b>${slots}</b> of 3 slots (more at Relic Lore 30 and 60). ${S.relics.unlocked.length} of ${Object.keys(RELIC_POWERS).length} powers awakened.</p><div class="grid">${rows}</div>`;
+}
+
+/** A skill's upgrade shop (the Forester's Lodge): twelve permanent upgrades bought with Runic Tokens. */
+function lodge(skill: SkillId) {
+  const sh = shopOf(skill)!, tokens = Math.floor(S.runic.tokens), maxRanks = sh.upgrades.reduce((t, u) => t + u.max, 0);
+  const num = (x: number) => String(Number(x.toFixed(2)));
+  const cards = sh.upgrades.map(u => {
+    const r = rankOf(S, u.id), e = u.effect, shown = (n: number) => `+${num(e.per * e.scale * n)}${e.unit} ${e.text}`, cost = nextCost(S, u.id), maxed = cost === null;
+    const kind = e.kind === 'relative' ? 'relative increase' : 'additive';
+    const buy = maxed ? `<span class="tag good">MAXED</span>`
+      : `<button class="btn${tokens >= cost! ? ' gold' : ''}" data-act="upgrade" data-id="${u.id}" ${tokens >= cost! ? '' : 'disabled'} aria-label="${tokens >= cost! ? `Buy rank ${r + 1} of ${u.name} for ${cost} Runic Token${cost! > 1 ? 's' : ''}` : `${u.name}: needs ${cost} Runic Tokens, you have ${tokens}`}">${tokens >= cost! ? `Buy · ${cost} token${cost! > 1 ? 's' : ''}` : `Need ${cost! - tokens} more token${cost! - tokens > 1 ? 's' : ''}`}</button>`;
+    return `<div class="act${r > 0 ? ' on' : ''}" data-upgrade="${u.id}"><div class="act-ic">${icon(r >= u.max ? 'sparkles' : 'axe', r > 0 ? '#D4AF37' : '#7FB069')}</div>
+      <div class="act-m"><div class="act-n">${u.name}<span class="lvl">Rank ${r} / ${u.max}</span></div>
+      <div class="act-s">${u.desc} ${shown(1)} per rank <span class="dim">(${kind})</span>.</div>
+      <div class="act-s dim">${r > 0 ? `Now: ${shown(r)}` : 'Not yet bought'}${maxed ? '' : ` · Next: ${shown(r + 1)}`}</div></div>
+      ${buy}</div>`;
+  }).join('');
+  return `<div class="meter">${icon('gem', '#D4AF37')}<div><b>${sh.name}</b><small>Runic Tokens: <b data-tokens>${fmt(tokens)}</b> · ${ranksIn(S, skill)} of ${maxRanks} ranks bought · ${fmt(S.runic.earned)} earned in all. Upgrades are permanent and need no level. Tokens are found by training any skill, about one every two hours, and are spent in any shop.</small></div></div>
+    <div class="grid">${cards}</div>`;
 }
 
 function milestones(skill: SkillId) {
@@ -1020,6 +1043,7 @@ function rBody() {
     const g = curGroup(sk);
     if (g === 'Relic Powers') return relicPowers();
     if (g === 'Milestones') return milestones(sk);
+    if (shopOf(sk) && g === shopOf(sk)!.name) return lodge(sk);
     if (g === 'Familiars') return familiarsTab();
     if (g === 'Crop Plots') return plotsBody();
     if (sk === 'apothecary' && g !== 'Milestones') return `<p class="note">${{ Wash: 'Step 1. Grimy herbs from Farming, creature drops and the Exchange cannot be brewed as they are: wash them first.', Infuse: 'Step 2. A washed herb and its water vessel make an unfinished infusion. The first four herbs steep in a Glass Vial, the next three in a Runic Crystal Vial, the last three in an Aether-Sealed Flask.', Mix: 'Step 3. Mix an infusion with its secondary ingredient: a Glass Vial gives 3 doses, a Runic Crystal Vial 4, an Aether-Sealed Flask 6. Start any potion here and the batch washes and infuses whatever it is short of first, online or away. Draughts on the same line (attack, guard, critical, charge, skilling) replace one another.' }[g] ?? ''}</p><div class="grid">${actionsFor(sk).filter(a => a.group === g).map(actionCard).join('')}</div>`;
@@ -1236,7 +1260,7 @@ function welcomeBack(sum: OfflineSummary) {
   const used = Object.entries(sum.items).filter(([, q]) => q < 0);
   const how = sum.died ? `<p class="neg"><b>You were slain</b> while away. The Gravewarden has taken his fee.</p>` : sum.teleported ? `<p class="warnc"><b>You escaped the fight</b> by Teleport Stone or Feather Step when things turned dangerous.</p>` : sum.stoppedReason ? `<p class="warnc">Work stopped early: ${sum.stoppedReason}.</p>` : '';
   const sip = sum.siphons ?? 0;
-  const notes = (sum.trailSteps ? `<p class="dim">${icon('scroll', '#D4AF37')} ${sum.trailSteps} Treasure Trail step${sum.trailSteps > 1 ? 's' : ''} finished while you were away.</p>` : '')
+  const notes = (sum.tokens ? `<p class="dim">${icon('gem', '#D4AF37')} ${sum.tokens} Runic Token${sum.tokens > 1 ? 's' : ''} earned while you were away.</p>` : '') + (sum.trailSteps ? `<p class="dim">${icon('scroll', '#D4AF37')} ${sum.trailSteps} Treasure Trail step${sum.trailSteps > 1 ? 's' : ''} finished while you were away.</p>` : '')
     + (sip > 2 ? `<p class="dim">${sip} automatic siphons this offline window. After the first two they pay ${OFFLINE_SIPHON_TAPER[2] * 100}%, and from the fifth ${OFFLINE_SIPHON_TAPER[4] * 100}%. Siphons made while you play always pay in full.</p>` : '');
   openModal(`<div class="wb-h">${CREST}<div><h2>Welcome Back to RuneStone</h2><p>You were away for <b>${dur(sum.awayMs)}</b>${sum.capped ? ' — progress is banked for the first <b>12 hours</b>' : ''}. ${sum.activityLabel === 'Idle' ? 'Nothing was running.' : `Your task: <b>${sum.activityLabel}</b>.`}</p></div></div>
     ${how}${notes}
@@ -1372,6 +1396,7 @@ const handlers: Record<string, (d: DOMStringMap, el: HTMLElement) => void> = {
   start: d => { const def = ACTIONS[d.id!]; if (!def || !fail(chainBlocker(S, def))) return; stopActivity(S); fail(startAction(S, d.id!)); },
   stop: () => stopActivity(S),
   fight: d => { stopActivity(S); ui.log = []; if (fail(startCombat(S, d.id!))) { ui.combatTab = 'arena'; go('combat'); } },
+  upgrade: d => { const why = buyUpgrade(S, d.id!); if (why) toast('warnc', why, 'gem'); else { toast('gold', `${UPGRADES[d.id!].name} rank ${rankOf(S, d.id!)}`, 'gem'); } },
   surge: () => { if (seizeSurge(S)) toast('cyan', 'Seized!', 'sparkles'); },
   'bounty-auto': () => { S.combat.bountyAuto = !S.combat.bountyAuto; if (S.combat.bountyAuto && !S.bountyTask) fail(assignBounty(S)); },
   breath: () => catchBreath(S),

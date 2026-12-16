@@ -6,6 +6,7 @@ import { fx, sanctumMods } from '../data/sanctum';
 import { RANCH_STARTER, ranchMods } from '../data/ranch';
 import { CLUE_CAP, CLUE_CAP_SATCHEL, clueId, trailMods } from '../data/trails';
 import { skyMods } from '../data/skyport';
+import { SHOPS, shopMods } from '../data/shops';
 import { AETHER_CACHE, BUFFS, FAMILIARS, ITEMS, MILESTONES, PERKS, PHASE3_STARTER, potionRivals, RELIC_POWERS } from '../data/content';
 
 // ============================================================ constants
@@ -88,12 +89,13 @@ export function removeItem(s: PlayerState, id: ItemId, qty = 1): boolean {
 
 
 // ============================================================ modifiers
+const SHOP_SKILLS = new Set<string>(SHOPS.map(x => x.skill));
 const MOD_KEYS: (keyof StatMods)[] = ['toHit', 'toHitMelee', 'toHitRanged', 'toHitMagic', 'damage', 'damageMelee', 'damageRanged', 'damageMagic', 'ac',
   'maxHpPct', 'saveBonus', 'resistFire', 'resistPoison', 'resistFrost', 'resistVeil', 'resistArcane', 'critRange', 'advantage', 'enemyAdvantage',
   'focusPerTurn', 'xpPct', 'gatherSpeedPct', 'doubleGatherPct', 'surgeMult', 'warmthMult', 'sellPct', 'secondLife', 'maxHp',
   'anglingSpeedPct', 'doubleCatchPct', 'rareCatchPct', 'baitSavePct', 'burnReducePct', 'noBurn', 'doubleCookPct', 'foodHealPct', 'feastDurationPct',
   'runeBatch', 'runecraftingXpPct', 'runeSavePct', 'scrollSavePct', 'charmSavePct', 'familiarDurationPct', 'familiarToHit',
-  'forestrySpeedPct', 'forestryChancePct', 'nestPct', 'groveRegrowPct', 'fellingMult', 'extraLogPct', 'quarryingSpeedPct', 'forgingSpeedPct', 'relicFindPct', 'foodSavePct', 'regenPct',
+  'forestrySpeedPct', 'forestryChancePct', 'nestPct', 'groveRegrowPct', 'fellingMult', 'extraLogPct', 'forestryXpPct', 'vineXpPct', 'focusXpPct', 'vineNestPct', 'groveWindowPct', 'heartwoodPct', 'quarryingSpeedPct', 'forgingSpeedPct', 'relicFindPct', 'foodSavePct', 'regenPct',
   'junkReducePct', 'rareComponentPct', 'machineSpeedPct', 'itemXpPct', 'chargeSavePct', 'skillingXpPct', 'combatXpPct', 'draughtDurationPct',
   'damagePct', 'damagePctMelee', 'damagePctRanged', 'damagePctMagic', 'saveFortitude', 'saveReflex', 'saveWill', 'spellDc', 'specialResist',
   'skillSpeedPct', 'artisanXpPct', 'doubleCraftPct', 'bountyXpPct', 'clueDropPct', 'surgeRatePct'];
@@ -114,6 +116,7 @@ export function collectMods(s: PlayerState): Mods {
   for (const m of MILESTONES) if (s.skills[m.skill].xp >= XP_TABLE[m.level]) add(m.mods);
   // A summoned familiar; the Binding Obelisk strengthens its passive bonuses.
   if (s.familiar) { const m = FAMILIARS[s.familiar.id]?.mods, boost = 1 + fx(s, 'familiarPower') / 100; if (m) for (const k in m) out[k as keyof StatMods] += m[k as keyof StatMods]! * boost; }
+  add(shopMods(s.shop));
   add(sanctumMods(s));
   add(ranchMods(s));
   add(trailMods(s));
@@ -159,11 +162,12 @@ export function xpMultiplier(s: PlayerState, mods = collectMods(s)): number {
 }
 /** XP from this skill's own 25 / 50 / 75 milestones, in percent. */
 export const milestoneXpPct = (s: PlayerState, skill: SkillId) => {
+  if (SHOP_SKILLS.has(skill)) return 0;   // a skill with an upgrade shop has no automatic milestone XP: its shop sells XP instead
   const xp = s.skills[skill].xp;
   return MILESTONE_XP_PCT * ((xp >= XP_TABLE[25] ? 1 : 0) + (xp >= XP_TABLE[50] ? 1 : 0) + (xp >= XP_TABLE[75] ? 1 : 0));
 };
 /** The Completionist Blessing's +% XP, for skills that are not combat skills. */
-const skillingXp = (skill: SkillId, mods: Mods) => (COMBAT_SKILL_IDS.includes(skill) ? mods.combatXpPct : mods.skillingXpPct) / 100;
+const skillingXp = (skill: SkillId, mods: Mods) => (COMBAT_SKILL_IDS.includes(skill) ? mods.combatXpPct : mods.skillingXpPct + (skill === 'forestry' ? mods.forestryXpPct : 0)) / 100;
 /** The War Room's combat XP, for callers that pass their own global multiplier. */
 export const combatXp = (mods: Mods) => mods.combatXpPct / 100;
 /** Everything that scales XP in one skill right now. The rate previews use it, and `addXp` applies exactly the same sum, so a preview and the ticks agree. */
@@ -234,7 +238,7 @@ export function newPlayer(now = Date.now()): PlayerState {
     ranch: { plots: [], pens: [], totems: [null, null], beans: 0, perks: {}, starter: false },
     sanctum: { tiers: {}, workers: {}, clock: 0, rested: 0, architect: false }, playerName: 'Wanderer', selectedTitleId: null,
     settings: { mute: false, sfx: 60, tickChime: false, milestoneChime: true, tierBorders: true, density: 'comfortable', rolls: 'full', welcome: true, named: false, catSkilling: true, catCombat: true, catFanfare: true, juice: true, art: true, hotkeys: true },
-    augments: {}, charge: 0, autoSiphon: true, offSiphon: { ticks: 0, n: 0 }, machine: { mode: 'off', item: null, progress: 0 }, aetherCache: false, completionist: false,
+    augments: {}, charge: 0, autoSiphon: true, offSiphon: { ticks: 0, n: 0 }, runic: { tokens: 0, earned: 0, ticks: 0, rng: (now ^ 0x5EED7041) | 0 }, shop: {}, machine: { mode: 'off', item: null, progress: 0 }, aetherCache: false, completionist: false,
     hp: 100, focus: 0, stamina: STAMINA_MAX,
     activity: null, buffs: [], warmth: { ticks: 0, pct: 0 }, surge: null, gather: { forestry: { groves: {} } },
     combat: { bar: ['second_wind'], autoEatPct: 45, useTeleport: true, teleportPct: 20, autoPotions: [], trainMelee: 'balanced', trainRanged: 'marksmanship', trainMagic: 'arcana', bountyAuto: false },

@@ -74,4 +74,6 @@ export const groveTrees = (level: number) => FORESTRY.grove.circuit.filter(([l])
 /** Ticks a felled grove tree takes to regrow, after the Grove Keeper reduction (percent). */
 export const groveRegrow = (reducePct: number) => Math.round(FORESTRY.grove.regrow * (1 - Math.max(0, Math.min(90, reducePct)) / 100));
 /** Steady-state share of time a grove tree is standing to be cut. */
-export const groveUptime = (trees: number, regrow: number) => Math.min(1, trees * FORESTRY.grove.window / (FORESTRY.grove.window + regrow));
+/** Ticks one grove tree is cut before it falls, with Ancient Endurance (percent, relative). */
+export const groveWindow = (extraPct: number) => Math.round(FORESTRY.grove.window * (1 + Math.max(0, Math.min(100, extraPct)) / 100));
+export const groveUptime = (trees: number, regrow: number, window: number = FORESTRY.grove.window) => Math.min(1, trees * window / (window + regrow));

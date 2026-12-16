@@ -4,7 +4,7 @@ import { ACTION_LIST, ACTIONS, BUFFS, CATALYST_REFUND, POTIONS, VESSELS, vesselO
 import { ALCHEMY_RATE, augment, installGizmo, ITEM_MAX_XP, itemLevel, rankOdds, setMachine, siphon } from '../src/engine/aether';
 import { BOSSES, CREATURES, MONSTER_LIST, MONSTERS } from '../src/data/monsters';
 import { abilityUnlocked, playerStats, startCombat } from '../src/engine/combat';
-import { addItem, addXp, collectMods, combatLevel, count, ctx, hasBuff, lvl, maxHp, newPlayer, skillUnlocked, XP_TABLE } from '../src/engine/core';
+import { addItem, addXp, collectMods, combatLevel, count, ctx, hasBuff, lvl, maxHp, newPlayer, skillUnlocked, XP_TABLE, xpFactor } from '../src/engine/core';
 import { deserialize, migrationNotes, equip, openItem, sell, serialize, simulateOffline, summon, tick } from '../src/engine/game';
 import { mapId } from '../src/engine/migrate';
 import { actionSpeed, burnChance, chopBonus, chopChance, groveStanding, groveState, ratesFor, runeMult, startAction } from '../src/engine/skilling';
@@ -26,8 +26,12 @@ import { FORESTRY, groveRegrow, groveTrees, groveUptime, hatchetPower, levelFact
 import { canBuy, isGatheringTool, REWARDS } from '../src/data/content';
 import { OPPORTUNITIES } from '../src/data/opportunities';
 import { focusShare, focusSwings } from '../src/data/forestry';
+import { TOKENS, tokenChance, tokenRollTicks, tokensPerHour } from '../src/data/tokens';
+import { RANK_COSTS, SHOPS, UPGRADES, shopMods, shopTotal, FORESTERS_LODGE } from '../src/data/shops';
+import { buyUpgrade, nextCost, rankOf, tokenTick, trainingTick } from '../src/engine/tokens';
+import { milestoneXpPct } from '../src/engine/core';
 import { seizeSurge, chopParts, chopBonusApplied } from '../src/engine/skilling';
-import { bonusTotal, effectiveChance, poolCap } from '../src/data/forestry';
+import { bonusTotal, effectiveChance, poolCap, groveUptime, groveRegrow, groveWindow } from '../src/data/forestry';
 import { bench as topBench } from './balance/bench';
 import { buy } from '../src/engine/game';
 import { harvest, ripe } from '../src/engine/ranch';
@@ -1262,8 +1266,8 @@ console.log('\n== Forestry: chop model, groves, Heartwood, tempering, crafted-on
   check(ITEM_LIST.filter(i => i.tool?.slot === 'hatchet' && !i.tool.chancePct).every(i => i.tool!.power === hatchetPower(i.tool!.level)), 'every hatchet carries its power');
   // runtime chance = the formula, composed independently, for a worked case
   const w = newPlayer(1); w.rng = 9; w.skills.forestry.xp = XP_TABLE[95]; w.toolbelt.hatchet = 'aetherite_hatchet';
-  const sw = ACTIONS.chop_starwood.chop!, expect = Math.min(F.maxChance, sw.pi * softCeiling(sw.c * toolFactor(1040) * levelFactor(95) / sw.pi) * 1.05);
-  check(Math.abs(chopChance(w, ACTIONS.chop_starwood, collectMods(w)) - expect) < 1e-12, `Elder Starwood at 95 with the Abyssal Aetherite Hatchet: chance ${expect.toFixed(4)} (π ${sw.pi} × g(r) × 1.05 for Sure Grip)`);
+  const sw = ACTIONS.chop_starwood.chop!, expect = Math.min(F.maxChance, sw.pi * softCeiling(sw.c * toolFactor(1040) * levelFactor(95) / sw.pi));
+  check(Math.abs(chopChance(w, ACTIONS.chop_starwood, collectMods(w)) - expect) < 1e-12, `Elder Starwood at 95 with the Abyssal Aetherite Hatchet: chance ${expect.toFixed(4)} (π ${sw.pi} × g(r), no milestone bonus)`);
 
   // 2. Runtime against the preview: every tree with Bronze, the reference hatchet and the top hatchet; vines; groves; tempered; geared.
   const bench = (L: number, hatchet: string, geared = false) => { const s = newPlayer(1); s.rng = 7 + L; s.aetherCache = true; s.skills.forestry.xp = XP_TABLE[L]; s.toolbelt.hatchet = hatchet; s.gc = 0;
@@ -1339,8 +1343,8 @@ console.log('\n== Forestry: chop model, groves, Heartwood, tempering, crafted-on
   { const s = newPlayer(1); check(['hatchet', 'pickaxe', 'mattock', 'rod'].every(k => !!s.toolbelt[k as 'hatchet']), 'a new character starts with a hatchet, pickaxe, mattock and rod (the introductory tools)'); }
 
   // 6. Milestones, the cape and old saves.
-  const ms = (lv: number) => MILESTONES.find(m => m.skill === 'forestry' && m.level === lv)!;
-  check(ms(25).mods.forestryChancePct === 5 && ms(50).mods.nestPct === 50 && ms(75).mods.groveRegrowPct === 25 && ms(99).mods.fellingMult === 0.5 && ms(99).mods.extraLogPct === 5 && ms(99).cape === 'forestry_cape', 'Forestry milestones: Sure Grip, Keen Eye, Grove Keeper and the cape');
+  const fm = MILESTONES.filter(m => m.skill === 'forestry'), ms = (lv: number) => fm.find(m => m.level === lv)!;
+  check(fm.length === 1 && ms(99).mods.fellingMult === 0.5 && ms(99).mods.extraLogPct === 5 && ms(99).cape === 'forestry_cape' && !fm.some(m => /Sure Grip|Keen Eye|Grove Keeper/.test(m.name)), 'Forestry has only the cape milestone: Sure Grip, Keen Eye, Grove Keeper and the automatic +4% XP rows are gone');
   { const old = JSON.parse(serialize(newPlayer(1))); delete old.gather; old.tick = 500; old.skills.forestry.xp = XP_TABLE[99]; old.activity = { kind: 'skill', actionId: 'chop_ash', progress: 6.5, resting: false, done: 3 };
     const a = deserialize(JSON.stringify(old));
     check(count(a, 'forestry_cape') === 1 && migrationNotes.some(n => /Forestry has been rebuilt/.test(n)) && a.activity?.kind === 'skill' && a.activity.progress === 3, 'a save from before the rebuild at Forestry 99 gets the cape once and a note; a chop in progress carries on');
@@ -1435,8 +1439,9 @@ console.log('\n== Forestry: chop model, groves, Heartwood, tempering, crafted-on
     check(bonusTotal(30, 4) === 34 && bonusTotal(55.5, 4) === 59.5 && bonusTotal(30, 0) === 30, 'below the cap a tempered hatchet simply adds its 4 (the old behaviour: weaker setups are untouched)');
     check(Math.abs(effectiveChance(0.4, 62, 4) / 0.4 - 1.6) < 1e-12 && Math.abs(effectiveChance(0.4, 62, 0) / 0.4 - 1.56) < 1e-12 && effectiveChance(0.9, 62, 4) === F.maxChance, 'effectiveChance applies the split cap and the 95% ceiling');
     // the same through real states: Sanctum tier 5 + full gives a pool of exactly 56; adding Haste pushes it to 62
-    const a = ACTIONS.chop_starwood, top = (o: { tempered?: boolean; draught?: string }) => { const s = topBench('forestry', 99, 'full', { sanctum: 5, ...o }); s.aetherCache = true; return s; };
-    const at56 = top({}), at56t = top({ tempered: true }), over = top({ draught: 'artisans_haste' }), overT = top({ draught: 'artisans_haste', tempered: true });
+    const a = ACTIONS.chop_starwood, FULL = { keen_edge: 3, swift_felling: 3 }, top = (o: { tempered?: boolean; draught?: string }, shop: Record<string, number> = {}) => { const s = topBench('forestry', 99, 'full', { sanctum: 5, ...o }); s.aetherCache = true; s.shop = shop; return s; };
+    // Sanctum tier 5 + everything gives a pool of 51; two ranks each of Keen Edge (+3) and Swift Felling (+2) make exactly 56; the full Lodge and Haste go well past it
+    const at56 = top({}, { keen_edge: 2, swift_felling: 2 }), at56t = top({ tempered: true }, { keen_edge: 2, swift_felling: 2 }), over = top({ draught: 'artisans_haste' }, FULL), overT = top({ draught: 'artisans_haste', tempered: true }, FULL);
     const P = (s: PlayerState) => chopParts(s, a, collectMods(s)), applied = (s: PlayerState) => chopBonusApplied(s, a, collectMods(s)), chance = (s: PlayerState) => chopChance(s, a, collectMods(s), false);
     check(Math.abs(P(at56).pool - 56) < 1e-9 && P(at56).tool === 0 && Math.abs(applied(at56) - 56) < 1e-9, `56 pool + untempered: bonus ${applied(at56)}`);
     check(Math.abs(P(at56t).pool - 56) < 1e-9 && P(at56t).tool === 4 && Math.abs(applied(at56t) - 60) < 1e-9, `56 pool + tempered: bonus ${applied(at56t)}`);
@@ -1451,16 +1456,16 @@ console.log('\n== Forestry: chop model, groves, Heartwood, tempering, crafted-on
     { const w = bench(60, 'cobalt_hatchet', true), wt = bench(60, 'cobalt_hatchet_tempered', true), A = ACTIONS.chop_yew, m = collectMods(w), pw = chopParts(w, A, m), q = rawChance(A.chop!.c, A.chop!.pi, ITEMS.cobalt_hatchet.tool!.power!, 60);
       check(Math.abs(chopChance(w, A, m, false) - Math.min(F.maxChance, q * (1 + Math.min(cap, pw.pool) / 100))) < 1e-12 && Math.abs(chopChance(wt, A, collectMods(wt), false) - Math.min(F.maxChance, q * (1 + Math.min(cap, pw.pool + tp) / 100))) < 1e-12, `a geared level-60 setup (pool ${pw.pool.toFixed(1)}) behaves exactly as before`); }
     // removing and switching hatchets
-    { const s = top({ tempered: true }); startAction(s, 'chop_starwood'); for (let i = 0; i < 300; i++) tick(s);
+    { const s = top({ tempered: true, draught: 'artisans_haste' }, FULL); startAction(s, 'chop_starwood'); for (let i = 0; i < 300; i++) tick(s);
       const cT = chance(s), baseId = (s.toolbelt.hatchet as string).replace('_tempered', ''); addItem(s, baseId, 1); s.augments[baseId] = JSON.parse(JSON.stringify(s.augments[s.toolbelt.hatchet as string]));   // the same gizmos on both, so only the tempering differs
       check(equip(s, baseId) === null && s.activity?.kind === 'skill' && P(s).tool === 0 && count(s, baseId + '_tempered') === 1, 'switching to the untempered hatchet mid-gather removes the 4 points and keeps the task going');
       const cU = chance(s); check(Math.abs(cT / cU - 1.6 / 1.56) < 1e-12, `the next swing uses the new chance (${(cT * 100).toFixed(2)}% → ${(cU * 100).toFixed(2)}%)`);
       check(equip(s, baseId + '_tempered') === null && Math.abs(chance(s) - cT) < 1e-12 && count(s, baseId) === 1, 'switching back restores it exactly, and no hatchet is lost or counted twice');
       const none = serialize(s); s.toolbelt.hatchet = null; check(P(s).tool === 0 && chopChance(s, a, collectMods(s), false) === 0 && serialize(s) !== none, 'with no hatchet in the toolbelt there is no bonus and no chance');
-      check(P(top({ tempered: true })).tool === 4 && P(top({})).tool === 0, 'the 4 points come from the equipped hatchet alone: a tempered one in the vault adds nothing'); }
+      check(P(top({ tempered: true }, FULL)).tool === 4 && P(top({}, FULL)).tool === 0, 'the 4 points come from the equipped hatchet alone: a tempered one in the vault adds nothing'); }
     { const s = top({}); addItem(s, ITEM_LIST.find(i => i.id === (s.toolbelt.hatchet as string) + '_tempered')!.id, 3); check(P(s).tool === 0, 'tempered hatchets in the vault do not count (no double counting)'); }
     // maximum-buff offline progression: the same ticks, the same seed, the same result, and the tempered one earns more
-    { const mk = (tempered: boolean) => { const s = top({ draught: 'artisans_haste', tempered }); s.rng = 31415; return s; };
+    { const mk = (tempered: boolean) => { const s = top({ draught: 'artisans_haste', tempered }, FULL); s.rng = 31415; return s; };
       const t = mk(true), o = mk(true), u = mk(false); startAction(t, 'chop_starwood'); startAction(o, 'chop_starwood'); startAction(u, 'chop_starwood');
       const x0 = t.skills.forestry.xp; for (let i = 0; i < 72000; i++) tick(t); simulateOffline(o, 12 * 3600 * 1000); simulateOffline(u, 12 * 3600 * 1000);
       const dt = t.skills.forestry.xp - x0, doff = o.skills.forestry.xp - x0, du = u.skills.forestry.xp - x0;
@@ -1469,6 +1474,96 @@ console.log('\n== Forestry: chop model, groves, Heartwood, tempering, crafted-on
       const pre = ratesFor(mk(true), a).xpHr * 12; check(Math.abs(doff / pre - 1) < 0.03, `offline XP is within 3% of the preview (${k(doff)} against ${k(pre)})`); }
   }
 
+}
+
+
+// ============================================================ Runic Tokens and the Forester's Lodge
+console.log('\n== Runic Tokens and the Forester\'s Lodge ==');
+{
+  // the drop law
+  const rollMax = 7200 * -Math.log(1 - TOKENS.maxChance);
+  check(TOKENS.rollSeconds <= rollMax && tokenChance(TOKENS.rollSeconds) < 0.01, `one block (${TOKENS.rollSeconds} s) has a ${(tokenChance(TOKENS.rollSeconds) * 100).toFixed(3)}% chance, under 1% (the longest block allowed is ${rollMax.toFixed(1)} s)`);
+  check(Math.abs(tokenChance(7200) - (1 - Math.exp(-1))) < 1e-12 && Math.abs(tokenChance(3600) - (1 - Math.exp(-0.5))) < 1e-12, 'P = 1 - e^(-t/7200)');
+  check(Math.abs(1 / tokensPerHour() - 2) < 0.02, `about one token per two hours (${(1 / tokensPerHour()).toFixed(3)} h)`);
+  // subdividing a long activity does not change the law: n blocks of t/n give the same "none" probability as one block of t
+  check([1, 2, 7, 120].every(n => Math.abs(Math.pow(1 - tokenChance(7200 / n), n) - (1 - tokenChance(7200))) < 1e-12), 'subdivision preserves the rate: the chance of no token over two hours is the same for 1, 2, 7 or 120 blocks');
+  const working = () => { const s = newPlayer(1); s.rng = 5; s.aetherCache = true; s.runic.rng = 123456789; s.activity = { kind: 'skill', actionId: 'chop_ash', progress: 0, resting: false, done: 0 } as any; return s; };
+  // the rate over a large sample (token ticks only: 5,000 hours)
+  { const s = working(), H = 5000; for (let i = 0; i < H * 6000; i++) tokenTick(s);
+    const per = H / s.runic.earned, exp = 1 / tokensPerHour(), sd = Math.sqrt(H * tokensPerHour()) / (H * tokensPerHour());
+    check(Math.abs(s.runic.earned / (H * tokensPerHour()) - 1) < 4 * sd && s.runic.earned === s.runic.tokens, `${H} h of eligible time gave ${s.runic.earned} tokens: one per ${per.toFixed(2)} h (theory ${exp.toFixed(2)} h, 4σ = ${(400 * sd).toFixed(1)}%)`); }
+  // through the real tick, live and away, with the same seed
+  { const a = working(), b = working(); startAction(a, 'chop_ash'); startAction(b, 'chop_ash'); a.runic.rng = b.runic.rng = 424242;
+    for (let i = 0; i < 72000; i++) tick(a); const sum = simulateOffline(b, 12 * 3600 * 1000);
+    check(a.runic.earned === b.runic.earned && a.runic.ticks === b.runic.ticks && a.runic.rng === b.runic.rng, `12 h ticking and 12 h away give the same tokens (${a.runic.earned} and ${b.runic.earned}), the same partial block and the same stream`);
+    check(sum.tokens === b.runic.earned, 'the Welcome Back summary counts them'); }
+  { const a = working(); startAction(a, 'chop_ash'); a.runic.rng = 99; for (let i = 0; i < 6000 * 300; i++) tick(a);   // 300 h of felling
+    const n = 300 * tokensPerHour(); check(Math.abs(a.runic.earned - n) < 4 * Math.sqrt(n), `300 h of real felling gave ${a.runic.earned} tokens (expect ${n.toFixed(0)} ± ${(4 * Math.sqrt(n)).toFixed(0)})`); }
+  // eligibility: only a task that ran
+  { const s = newPlayer(1); s.aetherCache = true; for (let i = 0; i < 12000; i++) tick(s); check(s.runic.ticks === 0 && s.runic.earned === 0, 'idle time earns nothing');
+    check(!trainingTick(s), 'no activity is not training');
+    s.activity = { kind: 'skill', actionId: 'chop_ash', progress: 0, resting: true, done: 0 } as any; check(!trainingTick(s), 'a Quarrying rest is not training');
+    const q = newPlayer(1); q.skills.forestry.xp = 0; startAction(q, 'chop_ash'); tick(q); check(q.runic.ticks === 1, 'a working tick counts once');
+    const z = newPlayer(1); z.skills.forestry.xp = 0; startAction(z, 'chop_yew'); tick(z); check(z.activity === null && z.runic.ticks === 0, 'a task that cannot start earns nothing'); }
+  // no refresh or switching duplicates: reload every 37 ticks, change task now and then
+  { const a = working(), b = working(); startAction(a, 'chop_ash'); startAction(b, 'chop_ash'); a.runic.rng = b.runic.rng = 777; let c = b;
+    for (let i = 0; i < 60000; i++) { tick(a); tick(c); if (i % 37 === 0) { c = deserialize(serialize(c)); c.aetherCache = true; } if (i % 5000 === 4999) { startAction(c, i % 10000 === 4999 ? 'chop_oak' : 'chop_ash'); startAction(a, i % 10000 === 4999 ? 'chop_oak' : 'chop_ash'); } }
+    check(a.runic.earned === c.runic.earned && a.runic.ticks === c.runic.ticks && a.runic.rng === c.runic.rng, `reloading every 37 ticks and switching tasks gives exactly the tokens of an uninterrupted run (${a.runic.earned} = ${c.runic.earned})`); }
+  // persistence
+  { const s = working(); s.runic.tokens = 7; s.runic.earned = 9; s.runic.ticks = 41; s.shop.keen_edge = 2; const r = deserialize(serialize(s));
+    check(r.runic.tokens === 7 && r.runic.earned === 9 && r.runic.ticks === 41 && r.runic.rng === s.runic.rng && r.shop.keen_edge === 2, 'tokens, lifetime total, the partial block, the stream and ranks survive save and load');
+    r.aetherCache = true; backfillLog(r); check(serialize(deserialize(serialize(r))) === serialize(r), 'and the save round-trips byte for byte');
+    const bad = JSON.parse(serialize(s)); bad.runic = { tokens: -4, earned: 'x', ticks: 1e9, rng: 'y' }; bad.shop = { keen_edge: 99, nonsense: 3, timber_wisdom: -2, nest_seeker: 2.7 }; const d = deserialize(JSON.stringify(bad));
+    check(d.runic.tokens === 0 && d.runic.earned === 0 && d.runic.ticks < tokenRollTicks() && d.shop.keen_edge === 3 && !('nonsense' in d.shop) && !('timber_wisdom' in d.shop) && d.shop.nest_seeker === 2, 'a damaged save is repaired: no negative tokens, ranks clamped, unknown upgrades dropped');
+    for (const f of ['save_boss.json', 'save_away.json']) { const o = JSON.parse(fs.readFileSync(new URL('./fixtures/' + f, import.meta.url), 'utf8')); const x = deserialize(JSON.stringify(o)), y = deserialize(JSON.stringify(o));
+      check(x.runic.tokens === 0 && Object.keys(x.shop).length === 0 && serialize(x) === serialize(y) && x.skills.forestry.xp === o.skills.forestry.xp, `${f}: an old save gets no tokens, keeps its levels, and loads identically twice`); } }
+  // the currency cannot be bought, sold or crafted
+  { check(!ITEMS['runic_token'] && !Object.values(ITEMS).some(i => /token/i.test(i.id) && /runic/i.test(i.id)), 'Runic Tokens are a balance, not an item: nothing to sell, buy, trade or craft');
+    check(!ACTION_LIST.some(a => a.outputs?.some(o => /token/i.test(o.item))) && !JSON.stringify([REWARDS, TRAIL_SHOP, RANCH_SHOP]).toLowerCase().includes('runic_token'), 'no recipe, shop or reward makes one'); }
+  // the shop: structure and costs
+  { const sh = FORESTERS_LODGE, three = sh.upgrades.filter(u => u.max === 3), five = sh.upgrades.filter(u => u.max === 5);
+    check(sh.upgrades.length === 12 && three.length === 7 && five.length === 5 && sh.upgrades.every(u => u.max >= 3 && u.max <= 5), 'twelve upgrades: seven of three ranks, five of five');
+    check(RANK_COSTS[3].join() === '1,3,6' && RANK_COSTS[5].join() === '1,3,6,10,15' && shopTotal(sh) === 245, `costs 1/3/6 and 1/3/6/10/15, 245 tokens in all (${shopTotal(sh)})`);
+    check(sh.name === "Forester's Lodge" && SHOPS.length === 1, "the shop is the Forester's Lodge, and no other skill has an upgrade list yet");
+    const want: Record<string, [number, string, number, number]> = { keen_edge: [3, 'forestryChancePct', 1.5, 1], swift_felling: [3, 'forestrySpeedPct', 1, 1], bountiful_harvest: [3, 'extraLogPct', 1, 1], timber_wisdom: [5, 'forestryXpPct', 1, 1], nest_seeker: [5, 'nestPct', 4, 1], felling_awareness: [3, 'fellingMult', 4, 100], focused_precision: [3, 'focusXpPct', 3, 1], vine_specialist: [5, 'vineXpPct', 1.5, 1], canopy_forager: [5, 'vineNestPct', 4, 1], ancient_endurance: [3, 'groveWindowPct', 5, 1], grove_renewal: [3, 'groveRegrowPct', 3, 1], heartwood_instinct: [5, 'heartwoodPct', 4, 1] };
+    check(Object.entries(want).every(([id, [mx, key, per, scale]]) => { const u = UPGRADES[id]; return u && u.max === mx && u.effect.key === key && Math.abs(u.effect.per * u.effect.scale - per) < 1e-12 && u.effect.scale === scale; }), 'every upgrade has the approved maximum rank and effect per rank');
+    check(Object.keys(want).length === 12 && Object.keys(want).every(id => UPGRADES[id]), 'all twelve are present'); }
+  // purchasing: validation, atomicity, escalation, universal spending
+  { const s = newPlayer(1); s.runic.tokens = 0; const before = serialize(s);
+    check(buyUpgrade(s, 'keen_edge') !== null && serialize(s) === before, 'with no tokens a purchase is refused and nothing changes');
+    check(buyUpgrade(s, 'no_such_upgrade') !== null && serialize(s) === before, 'an unknown upgrade is refused');
+    s.runic.tokens = 1000; let paid = 0; const spent = (id: string) => { const t0 = s.runic.tokens, c = nextCost(s, id); const e = buyUpgrade(s, id); if (e === null) paid += t0 - s.runic.tokens; return [e, c, t0 - s.runic.tokens] as const; };
+    const costs = [1, 3, 6].map(() => spent('keen_edge')[2]); check(costs.join() === '1,3,6' && rankOf(s, 'keen_edge') === 3 && nextCost(s, 'keen_edge') === null, 'costs escalate 1, 3, 6 and stop at the maximum rank');
+    const t1 = s.runic.tokens; check(buyUpgrade(s, 'keen_edge') !== null && s.runic.tokens === t1 && rankOf(s, 'keen_edge') === 3, 'there is no fourth rank');
+    const c5 = [1, 2, 3, 4, 5].map(() => spent('timber_wisdom')[2]); check(c5.join() === '1,3,6,10,15' && buyUpgrade(s, 'timber_wisdom') !== null, 'five-rank costs 1, 3, 6, 10, 15');
+    s.runic.tokens = 2; check(buyUpgrade(s, 'nest_seeker') === null && s.runic.tokens === 1 && buyUpgrade(s, 'nest_seeker') !== null && s.runic.tokens === 1 && rankOf(s, 'nest_seeker') === 1, 'a purchase either happens whole or not at all: 2 tokens buy rank 1 (1 token), then rank 2 (3) is refused with 1 left');
+    s.runic.tokens = Number.NaN; check(buyUpgrade(s, 'vine_specialist') !== null && rankOf(s, 'vine_specialist') === 0, 'a corrupt balance buys nothing');
+    const u = newPlayer(1); u.runic.tokens = 245; for (const id in UPGRADES) for (let i = 0; i < UPGRADES[id].max; i++) check(buyUpgrade(u, id) === null, `buy ${id} ${i + 1}`);
+    check(u.runic.tokens === 0 && Object.keys(UPGRADES).every(id => rankOf(u, id) === UPGRADES[id].max), 'exactly 245 tokens buy every rank, and none are left'); }
+  // modifiers from ranks
+  { const s = newPlayer(1); s.runic.tokens = 500; for (const id in UPGRADES) while (nextCost(s, id) !== null) buyUpgrade(s, id);
+    const m = collectMods(s), z = collectMods(newPlayer(1));
+    const d = (k: keyof typeof m) => m[k] - z[k];
+    check(Math.abs(d('forestryChancePct') - 4.5) < 1e-9 && Math.abs(d('forestrySpeedPct') - 3) < 1e-9 && Math.abs(d('extraLogPct') - 3) < 1e-9 && Math.abs(d('forestryXpPct') - 5) < 1e-9 && Math.abs(d('nestPct') - 20) < 1e-9 && Math.abs(d('fellingMult') - 0.12) < 1e-9
+      && Math.abs(d('focusXpPct') - 9) < 1e-9 && Math.abs(d('vineXpPct') - 7.5) < 1e-9 && Math.abs(d('vineNestPct') - 20) < 1e-9 && Math.abs(d('groveWindowPct') - 15) < 1e-9 && Math.abs(d('groveRegrowPct') - 9) < 1e-9 && Math.abs(d('heartwoodPct') - 20) < 1e-9, 'fully upgraded: every modifier is rank × the approved per-rank value');
+    const half = newPlayer(1); half.runic.tokens = 4; buyUpgrade(half, 'keen_edge'); buyUpgrade(half, 'keen_edge'); check(Math.abs(collectMods(half).forestryChancePct - 3) < 1e-9 && shopMods({ keen_edge: 2 }).forestryChancePct === 3, 'ranks activate automatically as bought (2 ranks = +3 points)');
+    // the effects in play
+    const xpOf = (mk: (s: PlayerState) => void, id: string, lv = 98) => { const p = newPlayer(1); p.skills.forestry.xp = XP_TABLE[lv]; p.toolbelt.hatchet = 'aetherite_hatchet'; mk(p); return ratesFor(p, ACTIONS[id]); };
+    const ranks = (r: Record<string, number>) => (p: PlayerState) => { p.shop = r; };
+    const r0 = xpOf(() => {}, 'chop_starwood'), r1 = xpOf(ranks({ timber_wisdom: 5 }), 'chop_starwood');
+    check(Math.abs(r1.xpHr / r0.xpHr - (1 + 0.05) / 1) < 1e-9 || Math.abs(r1.xpHr / r0.xpHr - 1.05) < 0.002, `Timber Wisdom V: +5% Forestry XP (${(r1.xpHr / r0.xpHr).toFixed(4)}×)`);
+    const v0 = xpOf(() => {}, 'vine_strangle'), v1 = xpOf(ranks({ vine_specialist: 5 }), 'vine_strangle'); check(Math.abs(v1.xpHr / v0.xpHr - 1.075) < 1e-9, 'Vine Specialist V: +7.5% vine XP');
+    check(Math.abs(xpOf(ranks({ vine_specialist: 5 }), 'chop_starwood').xpHr / r0.xpHr - 1) < 1e-12, 'and nothing for ordinary trees');
+    const k0 = xpOf(() => {}, 'chop_starwood'), k1 = xpOf(ranks({ keen_edge: 3 }), 'chop_starwood'); check(k1.xpHr > k0.xpHr, 'Keen Edge raises the chop chance');
+    const g0 = xpOf(() => {}, 'grove_spiritwood', 75), g1 = xpOf(ranks({ ancient_endurance: 3 }), 'grove_spiritwood', 75), g2 = xpOf(ranks({ grove_renewal: 3 }), 'grove_spiritwood', 75); check(g1.xpHr > g0.xpHr && g2.xpHr > g0.xpHr, 'Ancient Endurance and Grove Renewal raise grove uptime and grove XP while the circuit has two trees (levels 60-79)');
+    { const h0 = xpOf(() => {}, 'grove_starwood', 90), h1 = xpOf(ranks({ ancient_endurance: 3, grove_renewal: 3 }), 'grove_starwood', 90); check(Math.abs(h1.xpHr / h0.xpHr - 1) < 1e-12, 'with three trees (level 80) the circuit never gaps, so uptime is already 100% and neither upgrade changes the rate: reported in the Lodge balance study'); }
+    check(Math.abs(groveUptime(3, groveRegrow(0), groveWindow(15)) - Math.min(1, 3 * 575 / (575 + 1000))) < 1e-12 && groveRegrow(9) === 910, 'a window of 575 ticks and a regrowth of 910 at full ranks'); }
+  // the old milestones are gone, the cape is not
+  { const s = newPlayer(1); s.skills.forestry.xp = XP_TABLE[99]; const m = collectMods(s);
+    check(m.forestryChancePct === 0 && m.nestPct === 0 && m.groveRegrowPct === 0 && milestoneXpPct(s, 'forestry') === 0, 'at Forestry 99 the old Sure Grip, Keen Eye, Grove Keeper and +4% XP milestones give nothing');
+    check(m.fellingMult === 0.5 && m.extraLogPct === 5, 'the Skillcape of Forestry still gives +50% Focus frequency and 5% extra logs, with no tokens needed');
+    const w = newPlayer(1); w.skills.angling.xp = XP_TABLE[75]; check(milestoneXpPct(w, 'angling') > 0.11, 'other skills keep their milestones for now');
+    check(Math.abs(xpFactor(s, 'forestry') - 1) < 1e-12, 'Forestry XP at 99 is the base 1.00× with no upgrades'); }
 }
 
 console.log(failures ? `\n${failures} CHECK(S) FAILED` : '\nall checks passed');

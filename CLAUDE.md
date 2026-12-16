@@ -175,6 +175,13 @@ calibration constant; the pacing pass prices chop XP from `1500 × π`. Speed mo
 Grove timers live in `gather.forestry.groves` and run on every tick (`forestryTick`). Check any change with
 `bun run balance`, which must agree with `ratesFor` to rounding error.
 
+**Runic Tokens and skill shops.** `S.runic = {tokens, earned, ticks, rng}` (own mulberry32 stream, so `s.rng` is untouched). `tokenTick`
+(`engine/tokens.ts`) runs after `tickWorld` only when `trainingTick(s)` is true (an activity exists, not a resting Quarrying one): a roll
+every 100 ticks with p = 1 − e^(−60/7200) (0.83%, about 1 token per 2 h; constants in `data/tokens.ts`). Passive clocks earn nothing; offline
+runs the same `tick()`. Tokens are not items: no sale, purchase or crafting. Shops live in `data/shops.ts` (`RANK_COSTS`, `SHOPS`,
+`shopMods`), purchases in `buyUpgrade` (atomic, validated, no respec); ranks are `S.shop[upgradeId]`, and `collectMods` adds `shopMods`.
+Only Forestry's Forester's Lodge exists; a skill with a shop has no 25/50/75 milestones (`SHOP_SKILLS`). Other skills add a catalog, not code.
+
 ## 7. Saves and migration
 
 `serialize(s)` is `JSON.stringify`. `deserialize(json)` in `engine/game.ts` starts from `newPlayer()` and copies each

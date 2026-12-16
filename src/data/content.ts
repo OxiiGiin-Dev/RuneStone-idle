@@ -1,3 +1,4 @@
+import { SHOPS } from './shops';
 import type {
   ActionDefinition, DropEntry, ItemDefinition, ItemId, ItemStack, RelicPower, RewardDefinition, StatMods,
   BuffDefinition, BuffId, Dice, ActionId, RelicPowerId, MilestoneDefinition, ToolSlot, FamiliarDefinition, FamiliarId, PerkDefinition, PerkId, SalvageProfile,
@@ -804,13 +805,11 @@ for (const a of Object.values(ACTIONS)) {
 
 item({ id: 'forestry_cape', name: 'Skillcape of Forestry', category: 'trophy', tab: 'relics', tier: 8, value: 9900, icon: 'cape', tint: '#7FB069', desc: 'Awarded at Forestry 99. Its perk is always active.' });
 MILESTONES.push(
-  { id: 'forestry_25', skill: 'forestry', level: 25, name: 'Sure Grip', desc: '+5% chop chance.', mods: { forestryChancePct: 5 } },
-  { id: 'forestry_50', skill: 'forestry', level: 50, name: 'Keen Eye', desc: 'Runic Nests turn up 50% more often.', mods: { nestPct: 50 } },
-  { id: 'forestry_75', skill: 'forestry', level: 75, name: 'Grove Keeper', desc: 'Ancient grove trees regrow 25% faster (10 minutes to 7.5).', mods: { groveRegrowPct: 25 } },
+  // Forestry has no automatic 25/50/75 milestones: its permanent upgrades are bought in the Forester's Lodge (data/shops.ts). The cape stays.
   { id: 'forestry_99', skill: 'forestry', level: 99, name: 'Skillcape of Forestry', desc: 'Felling Focus starts 50% more often, and a 5% chance of an extra log.', mods: { fellingMult: 0.5, extraLogPct: 5 }, cape: 'forestry_cape' },
 );
 // Every skill's 25 / 50 / 75 milestone also adds XP in that skill.
-for (const sk of SKILL_LIST) [25, 50, 75].forEach((level, i) => {
+for (const sk of SKILL_LIST) if (!SHOPS.some(x => x.skill === sk.id)) [25, 50, 75].forEach((level, i) => {
   const line = `+${MILESTONE_XP_PCT}% ${sk.name} XP.`;
   const m = MILESTONES.find(x => x.skill === sk.id && x.level === level);
   if (m) m.desc += ' ' + line;

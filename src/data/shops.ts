@@ -1,0 +1,61 @@
+// Skill upgrade shops: permanent upgrades bought with Runic Tokens. Definitions only; purchase rules live in engine/tokens.ts.
+import type { SkillId, StatMods } from '../types';
+
+/** Token cost of each rank, by maximum rank. Tunable. */
+export const RANK_COSTS: Record<number, number[]> = { 3: [1, 3, 6], 5: [1, 3, 6, 10, 15] };
+export const MAX_RANKS = 5;
+
+/** What an upgrade does per rank. `per` is in StatMods units; `scale` turns it into the number shown (percent or points). `kind` says what the number means. */
+export interface UpgradeEffect {
+  key: keyof StatMods; per: number; scale: number; unit: '%' | ' points';
+  /** 'points': additive percentage points. 'relative': a % more of the base chance or size. 'flat': a % of the stat itself. */
+  kind: 'points' | 'relative' | 'flat';
+  text: string;
+}
+export interface UpgradeDefinition { id: string; name: string; max: number; effect: UpgradeEffect; desc: string; costs?: number[] }
+export interface ShopDefinition { skill: SkillId; name: string; upgrades: UpgradeDefinition[] }
+
+/** Approved shop names for every skill. Only the skills whose upgrade lists exist have a `ShopDefinition` below. */
+export const SHOP_NAMES: Record<string, string> = {
+  forestry: "Forester's Lodge", quarrying: "Stonewright's Hall", angling: "Tidekeeper's Guild", farming: "Harvesters' Hall", beastcraft: "Hunter's Enclave",
+  leyweaving: "Leykeeper's Sanctuary", relicLore: "Antiquarian's Society", pyromancy: "Emberkeeper's Forge", forging: "Smithmaster's Hall", artificing: "Artisan's Workshop",
+};
+
+const up = (id: string, name: string, max: number, effect: UpgradeEffect, desc: string): UpgradeDefinition => ({ id, name, max, effect, desc });
+const eff = (key: keyof StatMods, per: number, scale: number, unit: UpgradeEffect['unit'], kind: UpgradeEffect['kind'], text: string): UpgradeEffect => ({ key, per, scale, unit, kind, text });
+
+export const FORESTERS_LODGE: ShopDefinition = { skill: 'forestry', name: SHOP_NAMES.forestry, upgrades: [
+  up('keen_edge', 'Keen Edge', 3, eff('forestryChancePct', 1.5, 1, ' points', 'points', 'chop chance'), 'A finer edge on every swing.'),
+  up('swift_felling', 'Swift Felling', 3, eff('forestrySpeedPct', 1, 1, '%', 'points', 'faster Forestry swings'), 'Shorter, surer strokes.'),
+  up('bountiful_harvest', 'Bountiful Harvest', 3, eff('extraLogPct', 1, 1, '%', 'points', 'chance of an extra log'), 'Now and then a tree gives more.'),
+  up('timber_wisdom', 'Timber Wisdom', 5, eff('forestryXpPct', 1, 1, '%', 'points', 'Forestry XP'), 'What the forest teaches stays taught.'),
+  up('nest_seeker', 'Nest Seeker', 5, eff('nestPct', 4, 1, '%', 'relative', 'Runic Nest discovery chance'), 'You know where the nests hide.'),
+  up('felling_awareness', 'Felling Awareness', 3, eff('fellingMult', 0.04, 100, '%', 'relative', 'Felling Focus frequency'), 'The rhythm of the wood comes to you sooner.'),
+  up('focused_precision', 'Focused Precision', 3, eff('focusXpPct', 3, 1, '%', 'relative', 'Felling Focus reward XP'), 'A seized Focus teaches more.'),
+  up('vine_specialist', 'Vine Specialist', 5, eff('vineXpPct', 1.5, 1, '%', 'points', 'XP from vines'), 'Vines hold no secrets from you.'),
+  up('canopy_forager', 'Canopy Forager', 5, eff('vineNestPct', 4, 1, '%', 'relative', 'vine Runic Nest chance'), 'High in the canopy the nests are plentiful.'),
+  up('ancient_endurance', 'Ancient Endurance', 3, eff('groveWindowPct', 5, 1, '%', 'relative', 'longer grove harvesting'), 'Each grove tree lasts longer under your axe.'),
+  up('grove_renewal', 'Grove Renewal', 3, eff('groveRegrowPct', 3, 1, '%', 'points', 'faster grove regeneration'), 'The groves heal in your wake.'),
+  up('heartwood_instinct', 'Heartwood Instinct', 5, eff('heartwoodPct', 4, 1, '%', 'relative', 'Heartwood discovery chance'), 'You can feel where the heart of the tree lies.'),
+] };
+
+export const SHOPS: ShopDefinition[] = [FORESTERS_LODGE];
+export const shopOf = (skill: string) => SHOPS.find(s => s.skill === skill);
+export const UPGRADES: Record<string, UpgradeDefinition & { skill: SkillId }> = {};
+for (const sh of SHOPS) for (const u of sh.upgrades) { if (u.max < 1 || u.max > MAX_RANKS || !RANK_COSTS[u.max]) throw new Error('upgrade ' + u.id + ' has an unsupported max rank'); UPGRADES[u.id] = { ...u, skill: sh.skill }; }
+/** Cost of each rank of an upgrade. */
+export const costsOf = (u: UpgradeDefinition) => u.costs ?? RANK_COSTS[u.max];
+/** Total tokens to buy every rank of an upgrade / a shop. */
+export const upgradeTotal = (u: UpgradeDefinition) => costsOf(u).reduce((a, b) => a + b, 0);
+export const shopTotal = (sh: ShopDefinition) => sh.upgrades.reduce((t, u) => t + upgradeTotal(u), 0);
+
+/** The StatMods a set of purchased ranks adds (ranks: upgrade id → rank). Unknown ids and ranks past the maximum count for nothing. */
+export function shopMods(ranks: Record<string, number>): StatMods {
+  const out: StatMods = {};
+  for (const id in ranks) {
+    const u = UPGRADES[id]; if (!u) continue;
+    const r = Math.max(0, Math.min(u.max, Math.floor(ranks[id])));
+    if (r > 0) out[u.effect.key] = (out[u.effect.key] ?? 0) + u.effect.per * r;
+  }
+  return out;
+}

@@ -9,9 +9,11 @@
 // that composition against the engine's own preview (ratesFor) for every method, level and profile; tools/sim.ts in
 // turn checks ratesFor against real ticks. So: calculator = preview = ticks.
 import { ACTIONS, ACTION_LIST, ITEMS, TIMBERS } from '../../src/data/content';
-import { FORESTRY, averageChance, bonusTotal, effectiveChance, focusChance, focusShare, groveRegrow, groveTrees, groveUptime, rawChance } from '../../src/data/forestry';
+import { FORESTRY, averageChance, bonusTotal, effectiveChance, focusChance, focusShare, groveRegrow, groveTrees, groveUptime, groveWindow, rawChance } from '../../src/data/forestry';
 import { fx } from '../../src/data/sanctum';
 import { ranchProc } from '../../src/data/ranch';
+import { FORESTERS_LODGE, shopTotal } from '../../src/data/shops';
+import { tokensPerHour } from '../../src/data/tokens';
 import { XP_TABLE, collectMods, xpFactor } from '../../src/engine/core';
 import { ratesFor } from '../../src/engine/skilling';
 import { toolPerk } from '../../src/engine/aether';
@@ -34,15 +36,16 @@ const METHODS = ACTION_LIST.filter(a => a.skill === 'forestry' && a.chop);
 function inputs(s: PlayerState, a: ActionDefinition) {
   const m = collectMods(s), h = ITEMS[s.toolbelt.hatchet!];
   return {
-    L: lvlOf(s), power: h.tool!.power!, tool: h.tool!.chancePct ?? 0,
+    L: lvlOf(s), power: h.tool!.power!, tool: h.tool!.chancePct ?? 0, keen: 1.5 * (s.shop.keen_edge ?? 0),
     B: m.gatherSpeedPct + m.forestrySpeedPct + m.skillSpeedPct + fx(s, 'speed', 'forestry') + 1.5 * toolPerk(s, a, 'honed') + m.forestryChancePct + (h.tool!.chancePct ?? 0),
     d: Math.min(FORESTRY.extraLogCap, m.doubleGatherPct + m.extraLogPct), focusM: m.surgeMult + m.fellingMult,
     proc: (fx(s, 'proc', 'forestry') + ranchProc(s, 'forestry')) / 100, xpMult: xpFactor(s, 'forestry', m), regrowPct: m.groveRegrowPct,
+    vineXp: m.vineXpPct, focusXp: m.focusXpPct, windowPct: m.groveWindowPct, heartPct: m.heartwoodPct,
   };
 }
 /** How the chop-chance bonus is combined. 'current' is the game's split cap (the same `effectiveChance` the runtime calls); 'legacy' is the single
  *  60-point cap the game had before it, kept so the study in section 5 can show what changed; the others are the alternatives that were studied. */
-type CapRule = 'current' | 'legacy' | 'toolOutside' | 'toolMultiplies' | 'capRaised';
+type CapRule = 'current' | 'legacy' | 'toolOutside' | 'toolMultiplies' | 'capRaised' | 'keenOutside' | 'keenWithTool' | 'keenMultiplies';
 let RULE: CapRule = 'current';
 const withBonus = (q: number, x: ReturnType<typeof inputs>) => {
   const cap = FORESTRY.chanceBonusCap, pool = x.B - x.tool, c = (v: number) => Math.max(0, Math.min(cap, v));
@@ -51,6 +54,10 @@ const withBonus = (q: number, x: ReturnType<typeof inputs>) => {
     case 'legacy': return Math.min(FORESTRY.maxChance, q * (1 + c(x.B) / 100));
     case 'toolOutside': return Math.min(FORESTRY.maxChance, q * (1 + (c(pool) + x.tool) / 100));            // the pool is capped at 60, the tool's points are added after it
     case 'toolMultiplies': return Math.min(FORESTRY.maxChance, q * (1 + c(pool) / 100) * (1 + x.tool / 100));   // the tool is a separate multiplier
+    // Alternatives for Keen Edge (section 6): the pool is everything but the tool and Keen Edge.
+    case 'keenOutside': return Math.min(FORESTRY.maxChance, q * (1 + (Math.min(cap - FORESTRY.temper.chancePct, Math.max(0, pool - x.keen)) + x.keen + x.tool) / 100));          // Keen Edge adds on top of the 56, like tempering: total up to 64.5
+    case 'keenWithTool': return Math.min(FORESTRY.maxChance, q * (1 + (Math.min(cap - FORESTRY.temper.chancePct, Math.max(0, pool - x.keen)) + Math.min(FORESTRY.temper.chancePct + x.keen, x.keen + x.tool)) / 100));   // Keen Edge shares the tool's reserve: that reserve grows to 4 + Keen Edge
+    case 'keenMultiplies': return Math.min(FORESTRY.maxChance, q * (1 + Math.min(cap - FORESTRY.temper.chancePct, Math.max(0, pool - x.keen)) / 100) * (1 + (x.keen + x.tool) / 100));     // the permanent points multiply the capped pool
     case 'capRaised': return Math.min(FORESTRY.maxChance, q * (1 + Math.max(0, Math.min(cap + x.tool, x.B)) / 100));  // the cap grows by the tool's points
   }
 };
@@ -58,17 +65,17 @@ const withBonus = (q: number, x: ReturnType<typeof inputs>) => {
 function single(a: ActionDefinition, x: ReturnType<typeof inputs>) {
   const p = withBonus(rawChance(a.chop!.c, a.chop!.pi, x.power, x.L), x);
   const pAvg = averageChance(p, x.focusM), succHr = 6000 / FORESTRY.attemptTicks * pAvg;
-  const xpHr = succHr * a.xp * (1 + x.proc) * x.xpMult, logsHr = a.outputs?.length ? succHr * (1 + x.d / 100) * (1 + x.proc) : 0;
+  const xpHr = succHr * a.xp * (1 + x.proc) * x.xpMult * (a.chop!.vine ? 1 + x.vineXp / 100 : 1), logsHr = a.outputs?.length ? succHr * (1 + x.d / 100) * (1 + x.proc) : 0;
   // Seizing every Focus doubles logs and XP for the rest of its window: the optional active gain.
-  const f = focusShare(p, x.focusM), active = f * focusChance(p) / pAvg;
-  return { p, pAvg, xpHr, logsHr, succHr, active };
+  const f = focusShare(p, x.focusM), active = f * focusChance(p) / pAvg, activeXp = active * (1 + x.focusXp / 100);   // Focused Precision lifts only the XP of a seized Focus
+  return { p, pAvg, xpHr, logsHr, succHr, active, activeXp };
 }
 /** A method as the player sees it: a grove blends its trees with its understory by uptime. */
 function model(s: PlayerState, a: ActionDefinition) {
   const x = inputs(s, a), r = single(a, x);
   if (!a.chop!.grove) return { ...r, heartHr: 0, uptime: 1 };
-  const u = groveUptime(groveTrees(x.L), groveRegrow(x.regrowPct)), b = single(ACTIONS[a.chop!.grove.understory], x);
-  return { ...r, xpHr: u * r.xpHr + (1 - u) * b.xpHr, logsHr: u * r.logsHr + (1 - u) * b.logsHr, heartHr: u * r.succHr * FORESTRY.grove.heartwoodChance, uptime: u };
+  const u = groveUptime(groveTrees(x.L), groveRegrow(x.regrowPct), groveWindow(x.windowPct)), b = single(ACTIONS[a.chop!.grove.understory], x);
+  return { ...r, xpHr: u * r.xpHr + (1 - u) * b.xpHr, logsHr: u * r.logsHr + (1 - u) * b.logsHr, heartHr: u * r.succHr * FORESTRY.grove.heartwoodChance * (1 + x.heartPct / 100), uptime: u };
 }
 function best(L: number, profile: Profile, o: BenchOpts = {}) {
   const s = bench('forestry', L, profile, o);
@@ -82,7 +89,7 @@ const hours = (profile: Profile, o: BenchOpts = {}, from = 1, to = 99) => { let 
 log('== 1. Calculator against the engine preview (ratesFor), every method × level × profile ==');
 {
   let worst = 0, n = 0, where = '';
-  const profiles: [Profile, BenchOpts][] = [['bare', {}], ['geared', {}], ['full', {}], ['full', { draught: 'artisans_haste', tempered: true }], ['bare', { sanctum: 5 }], ['full', { sanctum: 5, draught: 'prospectors_focus', tempered: true }]];
+  const profiles: [Profile, BenchOpts][] = [['bare', {}], ['geared', {}], ['full', {}], ['full', { draught: 'artisans_haste', tempered: true }], ['bare', { sanctum: 5 }], ['full', { sanctum: 5, draught: 'prospectors_focus', tempered: true }], ['bare', { lodge: 'half' }], ['full', { lodge: 'full', tempered: true }], ['full', { sanctum: 5, draught: 'artisans_haste', tempered: true, lodge: 'full' }]];
   for (const [p, o] of profiles) for (let L = 1; L <= 99; L++) {
     const s = bench('forestry', L, p, o);
     for (const a of METHODS) if (a.level <= L) {
@@ -98,29 +105,36 @@ log('== 1. Calculator against the engine preview (ratesFor), every method × lev
 
 // ---------------------------------------------------------------- 2. hours 1 → 99
 log('\n== 2. Hours 1 → 99, training the best method at every level ==');
-const PROFILES: { name: string; profile: Profile; o: BenchOpts; approved?: number; target?: number }[] = [
-  { name: 'unbuffed (milestones only)', profile: 'bare', o: {}, approved: 410, target: 396 },
-  { name: 'geared (relics, familiar, gizmos)', profile: 'geared', o: {}, approved: 316, target: 305 },
-  { name: 'fully buffed (+ hearth, Feast)', profile: 'full', o: {}, approved: 287, target: 276 },
-  { name: 'fully buffed + tempered hatchets', profile: 'full', o: { tempered: true } },
-  { name: "fully buffed + Artisan's Haste", profile: 'full', o: { draught: 'artisans_haste' } },
-  { name: 'strongest: full + Haste + tempered', profile: 'full', o: { draught: 'artisans_haste', tempered: true }, target: 263 },
-  { name: "full + Prospector's Focus + tempered", profile: 'full', o: { draught: 'prospectors_focus', tempered: true } },
-  { name: 'tier-5 Sanctum, unbuffed', profile: 'bare', o: { sanctum: 5 } },
-  { name: 'tier-5 Sanctum, everything + tempered', profile: 'full', o: { sanctum: 5, draught: 'artisans_haste', tempered: true } },
+const PROFILES: { name: string; profile: Profile; o: BenchOpts; previous?: number }[] = [
+  // `previous`: the hours the same setup took under the old automatic milestones (Sure Grip, Keen Eye, Grove Keeper and +4% XP at 25/50/75), for comparison only.
+  { name: 'unbuffed, no Lodge ranks', profile: 'bare', o: {}, previous: 413 },
+  { name: 'unbuffed, half the Lodge', profile: 'bare', o: { lodge: 'half' } },
+  { name: 'unbuffed, full Lodge', profile: 'bare', o: { lodge: 'full' } },
+  { name: 'geared, no Lodge ranks', profile: 'geared', o: {}, previous: 323 },
+  { name: 'geared, full Lodge', profile: 'geared', o: { lodge: 'full' } },
+  { name: 'fully buffed, no Lodge ranks', profile: 'full', o: {}, previous: 293 },
+  { name: 'fully buffed, full Lodge', profile: 'full', o: { lodge: 'full' } },
+  { name: 'fully buffed + tempered, full Lodge', profile: 'full', o: { tempered: true, lodge: 'full' } },
+  { name: "full + Haste, full Lodge", profile: 'full', o: { draught: 'artisans_haste', lodge: 'full' } },
+  { name: 'strongest: full + Haste + tempered, no Lodge', profile: 'full', o: { draught: 'artisans_haste', tempered: true }, previous: 273 },
+  { name: 'strongest: full + Haste + tempered, full Lodge', profile: 'full', o: { draught: 'artisans_haste', tempered: true, lodge: 'full' } },
+  { name: 'tier-5 Sanctum, unbuffed, no Lodge ranks', profile: 'bare', o: { sanctum: 5 }, previous: 229 },
+  { name: 'tier-5 Sanctum, unbuffed, full Lodge', profile: 'bare', o: { sanctum: 5, lodge: 'full' } },
+  { name: 'tier-5 Sanctum, everything, untempered, full Lodge', profile: 'full', o: { sanctum: 5, draught: 'artisans_haste', lodge: 'full' } },
+  { name: 'tier-5 Sanctum, everything + tempered, full Lodge', profile: 'full', o: { sanctum: 5, draught: 'artisans_haste', tempered: true, lodge: 'full' }, previous: 168 },
 ];
 const H: Record<string, number> = {};
-log(pad('profile', 40) + pad('1→40', 8) + pad('1→99', 16) + pad('target*', 9) + pad('approved calc (1.15)', 22) + 'XP/h @99');
+log(pad('profile', 52) + pad('1→40', 8) + pad('1→99', 16) + pad('was*', 8) + 'XP/h @99');
 for (const P of PROFILES) {
   const h = hours(P.profile, P.o), e = hours(P.profile, P.o, 1, 40); H[P.name] = h;
-  log(pad(P.name, 40) + pad(e.toFixed(1) + 'h', 8) + pad(`${h.toFixed(0)}h (${(h / 24).toFixed(1)}d)`, 16) + pad(P.target ? P.target + 'h' : '', 9) + pad(P.approved ? P.approved + 'h' : '', 22) + k(best(99, P.profile, P.o).xpHr));
+  log(pad(P.name, 52) + pad(e.toFixed(1) + 'h', 8) + pad(`${h.toFixed(0)}h (${(h / 24).toFixed(1)}d)`, 16) + pad(P.previous ? P.previous + 'h' : '', 8) + k(best(99, P.profile, P.o).xpHr));
 }
-log('  * the targets were computed with a 1.20 grove share; the approved share is 1.15 (approved-calculator column).');
-check(H['unbuffed (milestones only)'] <= 504 && H['unbuffed (milestones only)'] >= 240, `unbuffed 1→99 inside 240–504h (${H['unbuffed (milestones only)'].toFixed(0)}h)`);
+log("  * 'was' = the same setup under the old automatic milestones (hours measured before the Forester's Lodge replaced them).");
+const bare = H['unbuffed, no Lodge ranks'];
+check(bare <= 504 && bare >= 240, `unbuffed with no Lodge ranks: 1→99 inside 240–504h (${bare.toFixed(0)}h)`);
 for (const P of PROFILES) if (!P.o.sanctum) check(H[P.name] >= 240, `${P.name}: at least 240h (${H[P.name].toFixed(0)}h)`);
-check(H['tier-5 Sanctum, unbuffed'] >= 168 && H['tier-5 Sanctum, unbuffed'] <= 288, `tier-5 Sanctum, unbuffed: 168–288h, as tools/pacing.ts and the approval define it (${H['tier-5 Sanctum, unbuffed'].toFixed(0)}h)`);
-log(`  note: tier-5 Sanctum with every buff, a draught and tempered hatchets stacked is ${H['tier-5 Sanctum, everything + tempered'].toFixed(0)}h; no pacing rule covers that stack (Angling gives 171h and Quarrying 192h for the same stack without tempering).`);
-for (const P of PROFILES) if (P.approved) check(Math.abs(H[P.name] / P.approved - 1) <= 0.03, `${P.name}: within 3% of the approved calculator at share 1.15 (${H[P.name].toFixed(0)} vs ${P.approved}h)`);
+check(H['tier-5 Sanctum, unbuffed, no Lodge ranks'] >= 168 && H['tier-5 Sanctum, unbuffed, no Lodge ranks'] <= 288 && H['tier-5 Sanctum, unbuffed, full Lodge'] >= 168, `tier-5 Sanctum, unbuffed: 168–288h with or without the Lodge (${H['tier-5 Sanctum, unbuffed, no Lodge ranks'].toFixed(0)}h, ${H['tier-5 Sanctum, unbuffed, full Lodge'].toFixed(0)}h)`);
+log(`  note: tier-5 Sanctum with every buff, a draught, a full Lodge and tempered hatchets stacked is ${H['tier-5 Sanctum, everything + tempered, full Lodge'].toFixed(0)}h (untempered ${H['tier-5 Sanctum, everything, untempered, full Lodge'].toFixed(0)}h). The documented floor for the Sanctum is 168h (docs/FORESTRY.md, the split cap); the Lodge's effect on it is in section 6.`);
 { const e = hours('bare', {}, 1, 40); check(e >= 1.5 && e <= 5.5, `levels 1–40 unbuffed take ${e.toFixed(1)}h`); }
 
 // ---------------------------------------------------------------- 3. best method by level
@@ -170,7 +184,7 @@ log('\n== 4. Rules ==');
 { // tempered: +4% chop chance
   const s0 = bench('forestry', 99, 'bare'), s1 = bench('forestry', 99, 'bare', { tempered: true }), a = ACTIONS.chop_starwood;
   const r = single(a, inputs(s1, a)).p / single(a, inputs(s0, a)).p;
-  check(Math.abs(r - (1 + (5 + 4) / 100) / (1 + 5 / 100)) < 1e-12, `a tempered hatchet adds 4 points to the chop bonus (Elder Starwood at 99: ×${r.toFixed(4)} chance)`);
+  const pool = inputs(s0, a).B; check(Math.abs(r - (1 + bonusTotal(pool, 4) / 100) / (1 + bonusTotal(pool, 0) / 100)) < 1e-12, `a tempered hatchet adds 4 points to the chop bonus (Elder Starwood at 99: ×${r.toFixed(4)} chance)`);
 }
 { // no dead hatchet upgrade
   const hatchets = ACTION_LIST.filter(a => a.skill === 'forging' && ITEMS[a.outputs?.[0]?.item ?? '']?.tool?.slot === 'hatchet' && !ITEMS[a.outputs![0].item].tool!.chancePct).map(a => ITEMS[a.outputs![0].item]).sort((x, y) => x.tool!.level - y.tool!.level);
@@ -220,10 +234,11 @@ log('\n== 5. Modifier-cap study: tempered hatchets against the 60-point pool =='
     { name: 'tier-5 Sanctum, bare', profile: 'bare', o: { sanctum: 5 } },
     { name: 'tier-5 Sanctum + full', profile: 'full', o: { sanctum: 5 } },
     { name: 'tier-5 Sanctum + full + Haste', profile: 'full', o: { sanctum: 5, draught: 'artisans_haste' } },
+    { name: '... + full Forester\'s Lodge', profile: 'full', o: { sanctum: 5, draught: 'artisans_haste', lodge: 'full' } },
   ];
   // contributors at level 99 on the top tree
-  const a99 = ACTIONS.chop_starwood, s0 = bench('forestry', 99, 'full', { sanctum: 5, draught: 'artisans_haste', tempered: true }), m0 = collectMods(s0);
-  const parts: [string, number][] = [['gathering speed (Lodestone relic, Grace sigil)', m0.gatherSpeedPct], ['Forestry speed (familiar)', m0.forestrySpeedPct], ['skilling speed (Artisan\'s Haste)', m0.skillSpeedPct], ['Sanctum workshops (Timber Lodge)', fx(s0, 'speed', 'forestry')], ['Honed IV gizmo (1.5 a rank)', 1.5 * toolPerk(s0, a99, 'honed')], ['Sure Grip milestone', m0.forestryChancePct], ['tempered hatchet', ITEMS[s0.toolbelt.hatchet!].tool!.chancePct ?? 0]];
+  const a99 = ACTIONS.chop_starwood, s0 = bench('forestry', 99, 'full', { sanctum: 5, draught: 'artisans_haste', tempered: true, lodge: 'full' }), m0 = collectMods(s0);
+  const parts: [string, number][] = [['gathering speed (Lodestone relic, Grace sigil)', m0.gatherSpeedPct], ['Forestry speed (familiar)', m0.forestrySpeedPct], ['skilling speed (Artisan\'s Haste)', m0.skillSpeedPct], ['Sanctum workshops (Timber Lodge)', fx(s0, 'speed', 'forestry')], ['Honed IV gizmo (1.5 a rank)', 1.5 * toolPerk(s0, a99, 'honed')], ['Keen Edge (Lodge)', m0.forestryChancePct], ['tempered hatchet', ITEMS[s0.toolbelt.hatchet!].tool!.chancePct ?? 0]];
   log('  what feeds the pool at level 99 with everything stacked: ' + parts.map(([n, v]) => `${n} ${v.toFixed(1)}`).join(', ') + ` = ${parts.reduce((t, [, v]) => t + v, 0).toFixed(1)} (cap ${FORESTRY.chanceBonusCap})`);
   const rules: CapRule[] = ['legacy', 'toolOutside', 'toolMultiplies', 'capRaised', 'current'];
   const hrs = (st: typeof stacks[0], tempered: boolean, rule: CapRule) => { RULE = rule; const h = hours(st.profile, { ...st.o, tempered }); RULE = 'current'; return h; };
@@ -245,12 +260,74 @@ log('\n== 5. Modifier-cap study: tempered hatchets against the 60-point pool =='
     check(allEqual, 'every alternative, and the game split cap, gives identical results to the legacy single cap on the four weaker stacks: the choice only matters on the top one (pool above 56)'); }
   // Regression: how the legacy rule behaved, then the game's split cap
   RULE = 'legacy';
-  const s1 = bench('forestry', 99, 'full', { sanctum: 5, draught: 'artisans_haste', tempered: true }), s2 = bench('forestry', 99, 'full', { sanctum: 5, draught: 'artisans_haste' });
+  const s1 = bench('forestry', 99, 'full', { sanctum: 5, draught: 'artisans_haste', tempered: true, lodge: 'full' }), s2 = bench('forestry', 99, 'full', { sanctum: 5, draught: 'artisans_haste', lodge: 'full' });
   const dead = Math.abs(single(a99, inputs(s1, a99)).xpHr / single(a99, inputs(s2, a99)).xpHr - 1);
   log(`  with the legacy rule, tempering added ${(dead * 100).toFixed(2)}% XP/h on the strongest Sanctum stack`);
   check(dead < 1e-9, 'STUDY FINDING: under the legacy single cap a tempered hatchet added nothing once the pool was full (the gap the split cap closes)');
   RULE = 'current';
   for (const r of ['toolOutside', 'toolMultiplies', 'capRaised', 'current'] as CapRule[]) { RULE = r; const g = single(a99, inputs(s1, a99)).xpHr / single(a99, inputs(s2, a99)).xpHr - 1; RULE = 'current'; log(`  ${pad(r, 16)} tempering adds ${(g * 100).toFixed(2)}% on that stack`); }
+}
+
+// ---------------------------------------------------------------- 6. The Forester's Lodge
+log("\n== 6. The Forester's Lodge: what 245 tokens buy ==");
+{
+  const sh = FORESTERS_LODGE, total = shopTotal(sh);
+  check(sh.upgrades.length === 12 && total === 245, `12 upgrades, ${total} tokens in all; at one token per two hours that is about ${(total / tokensPerHour()).toFixed(0)} h of eligible training`);
+  // effect of each upgrade at full rank on the best method, at representative stacks (XP/h change at level 99 unless noted)
+  const stacksL: { name: string; profile: Profile; o: BenchOpts }[] = [
+    { name: 'bare', profile: 'bare', o: {} }, { name: 'geared', profile: 'geared', o: {} }, { name: 'full', profile: 'full', o: {} },
+    { name: 'full + Haste + tempered', profile: 'full', o: { draught: 'artisans_haste', tempered: true } },
+    { name: 'Sanctum 5 + full', profile: 'full', o: { sanctum: 5 } },
+    { name: 'Sanctum 5 + everything + tempered', profile: 'full', o: { sanctum: 5, draught: 'artisans_haste', tempered: true } },
+  ];
+  const withRanks = (st: typeof stacksL[0], r: Record<string, number>, L = 99) => { const s = bench('forestry', L, st.profile, st.o); s.shop = r; return s; };
+  const rateOf = (st: typeof stacksL[0], r: Record<string, number>, id: string, L = 99) => { const s = withRanks(st, r, L), a = ACTIONS[id], x = inputs(s, a), m = model(s, a), one = single(a, x); return { xp: m.xpHr, logs: m.logsHr, heart: m.heartHr, activeXp: one.activeXp }; };
+  // the number each upgrade is judged by: Keen Edge, Swift Felling, Timber Wisdom, Felling Awareness and Vine Specialist by XP/h; Bountiful Harvest by logs/h;
+  // Focused Precision by the XP a seized Focus adds; the grove upgrades by grove XP/h at level 75 (two trees: the circuit has gaps) and at 99 (three trees); Heartwood Instinct by Heartwood/h.
+  const metric: Record<string, { id: string; L?: number; of: (r: ReturnType<typeof rateOf>) => number; note?: string }> = {
+    keen_edge: { id: 'chop_starwood', of: r => r.xp }, swift_felling: { id: 'chop_starwood', of: r => r.xp }, bountiful_harvest: { id: 'chop_starwood', of: r => r.logs }, timber_wisdom: { id: 'chop_starwood', of: r => r.xp },
+    felling_awareness: { id: 'chop_starwood', of: r => r.xp }, focused_precision: { id: 'chop_starwood', of: r => 1 + r.activeXp, note: 'seized Focus' }, vine_specialist: { id: 'vine_strangle', of: r => r.xp },
+    ancient_endurance: { id: 'grove_spiritwood', L: 75, of: r => r.xp, note: 'level 75' }, grove_renewal: { id: 'grove_spiritwood', L: 75, of: r => r.xp, note: 'level 75' }, heartwood_instinct: { id: 'grove_starwood', of: r => r.heart },
+  };
+  log(pad('each upgrade at full rank, on its own (gain in the number it is judged by)', 70) + stacksL.map(s => pad(s.name, 20)).join(''));
+  const worthless: string[] = [];
+  for (const u of sh.upgrades) {
+    const mt = metric[u.id]; if (!mt) { log(pad(`${u.name}: a straight multiplier on a drop chance (+${u.effect.per * u.max * u.effect.scale}%), never capped, never gated`, 70)); continue; }
+    const cells = stacksL.map(st => rateOf(st, { [u.id]: u.max }, mt.id, mt.L ?? 99)).map((g, i) => mt.of(g) / mt.of(rateOf(stacksL[i], {}, mt.id, mt.L ?? 99)) - 1);
+    log(pad(`${u.name} (${mt.id.replace('chop_', '').replace('grove_', 'grove ').replace('vine_', 'vine ')}${mt.note ? ', ' + mt.note : ''})`, 70) + cells.map(c => pad((c * 100).toFixed(2) + '%', 20)).join(''));
+    if (cells.every(c => Math.abs(c) < 1e-9)) worthless.push(u.name);
+    else if (Math.abs(cells[cells.length - 1]) < 1e-9) worthless.push(u.name + ' (at the strongest stack)');
+  }
+  { const g99 = ['ancient_endurance', 'grove_renewal'].map(id => rateOf(stacksL[0], { [id]: 3 }, 'grove_starwood').xp / rateOf(stacksL[0], {}, 'grove_starwood').xp - 1);
+    log(`  at Forestry 80 and above the circuit has three trees, which already cover the whole 1,500-tick cycle (3 × 500 = 500 + 1,000): grove uptime is 100% and Ancient Endurance / Grove Renewal add ${g99.map(g => (g * 100).toFixed(2) + '%').join(' / ')} to grove XP/h`); }
+  log(`  upgrades that do nothing on some stack: ${worthless.join('; ') || 'none'}`);
+  // Focus gains, Heartwood per hour, tempering time, active vs idle, the cape
+  const hw = (st: typeof stacksL[0], r: Record<string, number>) => { const s = withRanks(st, r); let top = { h: 0, id: '' }; for (const a of METHODS) if (a.chop!.grove && a.level <= 99) { const m = model(s, a); if (m.heartHr > top.h) top = { h: m.heartHr, id: a.name }; } return top; };
+  const fullR = Object.fromEntries(sh.upgrades.map(u => [u.id, u.max]));
+  const h0 = hw(stacksL[0], {}), h1 = hw(stacksL[0], fullR), h2 = hw(stacksL[3], fullR);
+  log(`  Heartwood per hour (best grove at 99): bare ${h0.h.toFixed(2)} (${h0.id}) → full Lodge ${h1.h.toFixed(2)}; strongest stack with a full Lodge ${h2.h.toFixed(2)}`);
+  { const g = (r: Record<string, number>) => rateOf(stacksL[0], r, 'grove_starwood').heart; check(Math.abs(g({ heartwood_instinct: 5 }) / g({}) - 1.2) < 1e-9, `Heartwood Instinct V: +20% Heartwood discovery on the same grove`); }
+  log(`  the 210-Heartwood ladder takes about ${(210 / h0.h).toFixed(0)} h of best-grove work unbuffed, ${(210 / h1.h).toFixed(0)} h with a full Lodge`);
+  const aS = ACTIONS.chop_starwood; for (const [nm, st] of [['bare', stacksL[0]], ['full + Haste + tempered', stacksL[3]]] as const) {
+    const s0 = withRanks(st, {}), s1 = withRanks(st, fullR), m0 = single(aS, inputs(s0, aS)), m1 = single(aS, inputs(s1, aS));
+    log(`  ${nm}, level 99 Starwood: idle ${k(m0.xpHr)} → ${k(m1.xpHr)} XP/h with a full Lodge; seizing every Focus adds ${(m0.activeXp * 100).toFixed(1)}% XP (${(m0.active * 100).toFixed(1)}% logs) → ${(m1.activeXp * 100).toFixed(1)}% XP (${(m1.active * 100).toFixed(1)}% logs)`);
+  }
+  { const s = withRanks(stacksL[0], fullR), a = aS, i0 = inputs(s, a), i1 = { ...i0, focusM: i0.focusM - 0.5 }; // m includes the cape at 99: the same character at 98
+    const c99 = single(a, i0).active, c98 = single(a, i1).active;
+    check(c99 > c98 && Math.abs(i0.focusM - i1.focusM - 0.5) < 1e-12, `the cape's +50% Focus frequency still stacks with Felling Awareness: seized gain ${(c98 * 100).toFixed(1)}% → ${(c99 * 100).toFixed(1)}% at 99`); }
+  { const m98 = collectMods(bench('forestry', 98, 'bare', { lodge: 'full' })), m99 = collectMods(bench('forestry', 99, 'bare', { lodge: 'full' }));
+    check(Math.abs(m99.fellingMult - m98.fellingMult - 0.5) < 1e-12 && Math.abs(m99.extraLogPct - m98.extraLogPct - 5) < 1e-12 && Math.abs(m98.fellingMult - 0.12) < 1e-12 && Math.abs(m98.extraLogPct - 3) < 1e-12, 'level 99 adds the cape (Focus +50%, extra logs +5%) on top of Felling Awareness (+12%) and Bountiful Harvest (+3%): they stack additively'); }
+  // the integration question: Keen Edge against the split cap
+  log("\n  Keen Edge against the 56 + 4 split cap (hours 1→99 on the strongest Sanctum stack, tempered, full Lodge; and Keen Edge's own worth there):");
+  const topStack = { profile: 'full' as Profile, o: { sanctum: 5, draught: 'artisans_haste', tempered: true, lodge: 'full' } as BenchOpts };
+  const noKeen = (r: CapRule) => { RULE = r; const s = bench('forestry', 99, topStack.profile, topStack.o); const x1 = single(aS, inputs(s, aS)).xpHr; s.shop = { ...s.shop, keen_edge: 0 }; const x0 = single(aS, inputs(s, aS)).xpHr; RULE = 'current'; return x1 / x0 - 1; };
+  const rowsK: [CapRule, string][] = [['current', 'current: pool incl. Keen Edge ≤ 56, tempering +4'], ['keenOutside', 'Keen Edge outside the pool, like tempering (total ≤ 64.5)'], ['keenWithTool', "Keen Edge shares tempering's reserve (4 + Keen Edge)"], ['keenMultiplies', 'permanent points multiply the capped pool']];
+  const hk: Record<string, number> = {};
+  for (const [r, label] of rowsK) { RULE = r; const hh = hours(topStack.profile, topStack.o), hu = hours(topStack.profile, { ...topStack.o, tempered: false }), hn = hours(topStack.profile, topStack.o, 1, 99); RULE = 'current'; hk[r] = hh;
+    log(`    ${pad(label, 66)} tempered ${hh.toFixed(0)}h · untempered ${hu.toFixed(0)}h · Keen Edge III is worth ${(noKeen(r) * 100).toFixed(2)}% XP/h there`); }
+  log('    the other stacks: a Keen Edge rank is worth its full 1.5 points wherever the pool is under 56, so every rule agrees with the current one there.');
+  check(hk['current'] >= 168, `with the current rule the strongest Sanctum stack stays at or above the 168h floor (${hk['current'].toFixed(0)}h)`);
+  check(Math.abs(noKeen('current')) < 1e-9, 'FINDING: under the current rule Keen Edge adds nothing at the strongest Sanctum stack (pool 64.5 against a cap of 56); the alternatives above are for approval');
 }
 
 console.log(failures ? `\n${failures} FORESTRY BALANCE CHECK(S) FAILED` : '\nall forestry balance checks passed');
