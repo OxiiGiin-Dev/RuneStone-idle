@@ -20,8 +20,11 @@ export const CASTS_H = 6000 / 4;   // one cast every 4 ticks, like a Forestry or
 export interface Tool { id: string; name: string; slot: 'rod' | 'harpoon'; level: number; power: number; strength: number; finesse: number }
 /** Rods (Artificing, from timber) and harpoons (Forging, from metal): power helps land every fish; strength is the heaviest fish the line or shaft holds
  *  without slipping (a heavier fish is landed less often, as a harder rock is mined slower). finesse (bite %) is kept at 0 in the recommended set. */
-export const RODS: Tool[] = TIMBERS.map(t => ({ id: t.id + '_rod', name: ITEMS[t.id + '_rod'].name, slot: 'rod', level: t.level, power: Math.round(5 + t.level), strength: Math.round(10 + 1.2 * t.level), finesse: 0 }));
-export const HARPOONS: Tool[] = METALS.map(m => ({ id: m.id + '_harpoon', name: ITEMS[m.id + '_harpoon'].name, slot: 'harpoon', level: m.level, power: Math.round(5 + m.level), strength: Math.round(10 + 1.2 * m.level), finesse: 0 }));
+/** power = POW0 + tool level; strength = STR0 + STR1 × tool level. The offsets keep an older tool useful (no early dead end). */
+export const TOOL = { POW0: 20, STR0: 30, STR1: 1.0 };
+const mkTool = (id: string, slot: 'rod' | 'harpoon', level: number): Tool => ({ id, name: ITEMS[id].name, slot, level, power: Math.round(TOOL.POW0 + level), strength: Math.round(TOOL.STR0 + TOOL.STR1 * level), finesse: 0 });
+export const RODS: Tool[] = TIMBERS.map(t => mkTool(t.id + '_rod', 'rod', t.level));
+export const HARPOONS: Tool[] = METALS.map(m => mkTool(m.id + '_harpoon', 'harpoon', m.level));
 export const toolAt = (slot: 'rod' | 'harpoon', L: number) => (slot === 'rod' ? RODS : HARPOONS).filter(t => t.level <= L).pop()!;
 
 // ---------------------------------------------------------------- spots (PROPOSED): one per current fish action (action ids are save keys)
@@ -44,6 +47,9 @@ export const TUNE = { LAND0: 0.6, GAMMA: 2, SLIP: 0.5, SHARE_SCALE: 1.13, SPEED_
 export interface Mods { speedPct: number; bitePct: number; powerPct: number; strength: number; extraPct: number; xpPct: number; xpMult: number; frenzyFreqPct: number; frenzyCasts: number }
 export const NONE: Mods = { speedPct: 0, bitePct: 0, powerPct: 0, strength: 0, extraPct: 0, xpPct: 0, xpMult: 1, frenzyFreqPct: 0, frenzyCasts: 0 };
 export const FRENZY = { chance: 1 / 30, ticks: 20, casts: 5 };
+/** Count only the casts on which a Frenzy can start (none while one is open or its casts are running). false = the first draft's estimate. */
+export let RENEWAL = true;
+export const setRenewal = (v: boolean) => { RENEWAL = v; };
 const fishLevel = (id: string) => FISH.find(f => f.id === id)!.level;
 const fishSlot = (id: string): 'rod' | 'harpoon' => (FISH.find(f => f.id === id)!.tool === 'harpoon' ? 'harpoon' : 'rod');
 /** A fish's fight: set so that at its own level with its own-tier tool the landing chance is LAND0. */
@@ -73,9 +79,10 @@ export function catches(L: number, s: Spot, tool: Tool, o: Mods, active = false)
   if (APPROACH === 'C') { const sp = Math.min(1.15, 0.5 + 0.012 * (L - s.level) + 0.045 * Math.max(1, Math.ceil(tool.level / 12))); const ticks = FISH.find(f => f.id === s.fish)!.ticks; return { own: 6000 / (ticks / (sp * (1 + o.speedPct / 100))), by: 0, b: 1, own_l: 1 }; }
   let n = castsH(o);
   let perCast = b * ((1 - share) * own), perBy = b * share * by;
-  if (active) {   // Feeding Frenzy: per cast chance; seized, the next `casts` casts all get a bite
-    const starts = n * FRENZY.chance * (1 + o.frenzyFreqPct / 100), extra = (FRENZY.casts + o.frenzyCasts) * (1 - b);
-    perCast += starts / n * extra * (1 - share) * own; perBy += starts / n * extra * share * by;
+  if (active) {   // Feeding Frenzy: rolled on free casts only (one at a time); seized at once, the next `casts` casts all get a bite and cannot start another
+    const c = Math.min(1, FRENZY.chance * (1 + o.frenzyFreqPct / 100)), m = FRENZY.casts + o.frenzyCasts;
+    const startsPerCast = RENEWAL ? c / (1 + c * m) : c, extra = m * (1 - b);
+    perCast += startsPerCast * extra * (1 - share) * own; perBy += startsPerCast * extra * share * by;
   }
   return { own: n * perCast, by: n * perBy, b, own_l: own };
 }
@@ -105,7 +112,9 @@ export function profile(p: Profile, o: BenchOpts = {}, L = 99): Mods {
   const xp = (xpFactor(s, 'angling', m) - milestoneXpPct(s, 'angling') / 100 - 1) * 100;
   return { ...NONE, speedPct: speed, xpPct: xp, xpMult: 1 + (fx(s, 'proc', 'angling') + ranchProc(s, 'angling')) / 100, extraPct: m.doubleGatherPct + m.doubleCatchPct };
 }
-const add = (a: Mods, b: Partial<Mods>): Mods => { const o: any = { ...a }; for (const [kk, v] of Object.entries(b)) o[kk] = (o[kk] ?? 0) + (v as number); return o; };
+/** Sums two partial bags (no defaults added). */
+export const plus = (a: Partial<Mods>, b: Partial<Mods>): Partial<Mods> => { const o: any = { ...a }; for (const [kk, v] of Object.entries(b)) o[kk] = (o[kk] ?? 0) + (v as number); return o; };
+export const add = (a: Mods, b: Partial<Mods>): Mods => { const o: any = { ...a }; for (const [kk, v] of Object.entries(b)) o[kk] = (o[kk] ?? 0) + (v as number); return o; };
 
 // ---------------------------------------------------------------- Tidekeeper's Guild (PROPOSED catalog)
 export const GUILD: { id: string; name: string; max: number; per: number; key: keyof Mods | 'rare' | 'pearl' | 'oil' | 'baitSave'; what: string }[] = [
@@ -171,13 +180,19 @@ if (import.meta.main) {
   log('\n== 5. Playstyles, 1→99 ==');
   const fullG = guildMods(), T = {};
   const P = { bare: NONE, geared: profile('geared'), full: profile('full'), opt: add(profile('full', { sanctum: 5, draught: 'artisans_haste' }), fullG) };
+  // Profiles change with level (familiar, gizmo and relic gates, the cape at 99): hours are summed with each level's own profile.
+  const memo = new Map<string, Mods>(), at = (p: Profile, o: BenchOpts, extra: Partial<Mods>, cape: boolean) => (L: number) => {
+    const key = p + JSON.stringify(o) + L; if (!memo.has(key)) memo.set(key, profile(p, o, L)); let m = add(memo.get(key)!, extra); if (cape && L >= 99) m = add(m, { frenzyFreqPct: 50, extraPct: 5 }); return m; };
+  const hoursBy = (f: (L: number) => Mods, active = false) => { let h = 0; for (let L = 1; L < 99; L++) h += (XP_TABLE[L + 1] - XP_TABLE[L]) / best(L, f(L), active).x; return h; };
   const capeActive = { frenzyFreqPct: 50 };
   const lure = { bitePct: 10 };   // Pearl Lure kept up (today +10% speed; proposed +10% bite)
-  const rows5: [string, Mods, boolean][] = [['casual idle', P.bare, false], ['geared idle', P.geared, false], ['fully buffed idle', P.full, false], ['fully buffed + full Guild', add(P.full, fullG), false],
-    ['strongest idle (tier-5 Sanctum, Haste, full Guild)', P.opt, false], ['strongest idle + Pearl Lures', add(P.opt, lure), false], ['strongest active (+ every Frenzy, cape, lures)', add(add(P.opt, capeActive), lure), true],
-    ['strongest active + Brass Astrolabe', add(add(P.opt, { frenzyFreqPct: 150 }), lure), true]];
+  const S5 = { sanctum: 5, draught: 'artisans_haste' };
+  const rows5: [string, (L: number) => Mods, boolean][] = [['casual idle', () => NONE, false], ['geared idle', at('geared', {}, {}, true), false], ['fully buffed idle', at('full', {}, {}, true), false],
+    ['fully buffed + full Guild', at('full', {}, fullG, true), false], ['strongest idle (tier-5 Sanctum, Haste, full Guild)', at('full', S5, fullG, true), false],
+    ['strongest idle + Pearl Lures', at('full', S5, plus(fullG, lure), true), false], ['strongest active (+ every Frenzy, lures)', at('full', S5, plus(fullG, lure), true), true],
+    ['strongest active + Brass Astrolabe', at('full', S5, plus(plus(fullG, lure), { frenzyFreqPct: 100 }), true), true]];
   let prev = Infinity, mono = true;
-  for (const [n, o, a] of rows5) { const h = hours(o, a); if (h > prev + 1e-9) mono = false; prev = h; log(`  ${pad(n, 52)} ${pad(h.toFixed(0) + 'h', 7)} speed ${o.speedPct.toFixed(0)}%  XP@99 ${k(best(99, o, a).x)}`); }
+  for (const [n, f, a] of rows5) { const h = hoursBy(f, a); if (h > prev + 1e-9) mono = false; prev = h; log(`  ${pad(n, 52)} ${pad(h.toFixed(0) + 'h', 7)} speed at 99 ${f(99).speedPct.toFixed(0)}%  XP/h at 99 ${k(best(99, f(99), a).x)}`); }
   check(mono, 'every playstyle step is faster than the one before');
   const hc = hours(NONE); check(hc >= 240 && hc <= 504 - 10, `casual idle 1→99 is ${hc.toFixed(0)}h, inside 240–504h with 10h of margin`);
   log(`  segments, casual: ` + [[1, 10], [10, 25], [25, 40], [40, 60], [60, 80], [80, 99], [1, 40]].map(([a, b]) => `${a}–${b} ${hours(NONE, false, a, b).toFixed(1)}h`).join(' · '));
