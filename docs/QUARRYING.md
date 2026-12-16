@@ -64,6 +64,13 @@ Twelve upgrades in the shared shop framework (`data/shops.ts`), 46 ranks, 245 to
 the Skillcape of Quarrying (99) gives +50% Vein Surge frequency and +5% extra ore. A save from before the rebuild (no `breathCd`)
 already at 99 receives the cape once on load (the Collection Log guards against a second copy).
 
+## Future work
+
+Unattended, a miner is Winded about 26% of the time (26.1% measured in real ticks against the model's 25.0%). That makes stamina
+restoration a natural optimisation for future Apothecary potions and familiars: a stamina effect can be added as a new modifier
+(cost or regeneration) without changing the Quarrying model, and `tools/balance/quarrying.ts` already prices one (`costPct`, `regenPct`).
+Keep the Winded phase reachable (the calculator's check) so Iron Endurance and Second Wind keep their value.
+
 ## Saves
 
 `SkillActivity.dmg` is the damage on the current rock; `progress` counts swing ticks (0–3); `resting` means Winded. An old save

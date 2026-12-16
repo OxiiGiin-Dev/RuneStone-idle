@@ -540,3 +540,6 @@ branch in `inspectCard()` and a builder in `ui/inspectCards.ts`.
   until the next frame.
 - After a touch long-press, the compatibility `mousedown` on release moves focus to whatever is under the finger.
 - Under reduced motion `animationend` never fires: anything that cleans up on it must not be created.
+- `tools/a11y.mjs` once crashed at tablet size on the drawer step (`press('.nav-t…')`: `boundingBox()` returned null, the button
+  not on screen yet) and passed on a plain rerun with no code change (16 Dec 2026). If it recurs, wait for the button to be
+  visible before tapping rather than loosening the check.
