@@ -6,6 +6,19 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const root = path.resolve(import.meta.dir, '..'), dist = path.join(root, 'dist');
+
+/** The developer content editor: built to dist-editor/, never into dist/, so the published game does not include it. */
+export async function buildEditor(): Promise<boolean> {
+  const out = await Bun.build({ entrypoints: [path.join(root, 'src/editor/main.ts')], format: 'iife', target: 'browser' });
+  if (!out.success) { for (const m of out.logs) console.error(m); return false; }
+  const js = (await out.outputs[0].text()).replaceAll('</script', '<\\/script');
+  const html = fs.readFileSync(path.join(root, 'src/editor/index.html'), 'utf8').replace('/*__BUNDLE__*/', () => js);
+  const dir = path.join(root, 'dist-editor');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'index.html'), html);
+  console.log(`dist-editor/index.html ${Math.round(html.length / 1024)} KB (developer tool; not published)`);
+  return true;
+}
 export async function build(check = true): Promise<boolean> {
   if (check) {
     const tsc = Bun.spawnSync(['bunx', 'tsc', '-p', root], { stdout: 'inherit', stderr: 'inherit' });
@@ -21,4 +34,4 @@ export async function build(check = true): Promise<boolean> {
   console.log(`dist/index.html ${Math.round(html.length / 1024)} KB`);
   return true;
 }
-if (import.meta.main) process.exit((await build(!process.argv.includes('--no-check'))) ? 0 : 1);
+if (import.meta.main) process.exit((process.argv.includes('--editor') ? await buildEditor() : await build(!process.argv.includes('--no-check'))) ? 0 : 1);

@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>RuneStone content editor (developer tool)</title>
+<style>
+:root { --bg: #0F1115; --panel: #181B22; --panel2: #1F232C; --ink: #E8E6E1; --muted: #A7ADB8; --line: #2A2F3A; --edge: #59606E; --gold: #D4AF37; --bad: #FF8A8E; --warn: #F2C94C; --ok: #6FCF97; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+#hd { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; padding: 12px 16px; border-bottom: 1px solid var(--line); background: var(--panel); }
+#hd b { color: var(--gold); font-size: 16px; }
+.pill { border: 1px solid var(--edge); border-radius: 99px; padding: 1px 8px; font-size: 12px; } .pill.bad { color: var(--bad); border-color: var(--bad); } .pill.ok { color: var(--ok); border-color: var(--ok); }
+.dim { color: var(--muted); }
+#tabs { display: flex; flex-wrap: wrap; gap: 4px; padding: 8px 16px; border-bottom: 1px solid var(--line); }
+#tabs button, button { background: var(--panel2); color: var(--ink); border: 1px solid var(--edge); border-radius: 6px; padding: 6px 12px; font: inherit; cursor: pointer; }
+#tabs button.on { border-color: var(--gold); color: var(--gold); }
+button:disabled { opacity: .5; cursor: default; }
+#main { display: grid; grid-template-columns: 300px 1fr; min-height: calc(100vh - 110px); }
+#list { border-right: 1px solid var(--line); padding: 10px; overflow-y: auto; max-height: calc(100vh - 110px); }
+#list ul { list-style: none; margin: 8px 0 0; padding: 0; }
+#list li button { width: 100%; text-align: left; margin-bottom: 4px; display: block; }
+#list li button.on { border-color: var(--gold); } #list li button.err { border-color: var(--bad); } #list li button.off { opacity: .6; }
+#list small { display: block; color: var(--muted); font-size: 12px; }
+#list input[type=search], input, select, textarea { width: 100%; background: #0B0D11; color: var(--ink); border: 1px solid var(--edge); border-radius: 6px; padding: 6px 8px; font: inherit; }
+textarea { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; }
+.row-btns { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+#form { padding: 16px 20px; overflow-y: auto; max-height: calc(100vh - 110px); }
+.fld { display: block; margin-bottom: 12px; } .fld > span { display: block; font-weight: 600; margin-bottom: 4px; } .fld i { font-weight: 400; color: var(--muted); font-size: 12px; }
+.fld.chk { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; } .fld.chk input { width: auto; }
+.help { display: block; color: var(--muted); font-size: 12px; margin-top: 3px; width: 100%; }
+.grid6 { display: grid; grid-template-columns: repeat(6, minmax(80px, 1fr)); gap: 8px; } .grid6 small { color: var(--muted); }
+table { border-collapse: collapse; margin: 6px 0; } th, td { border-bottom: 1px solid var(--line); padding: 4px 8px; text-align: left; font-size: 13px; }
+table.sub input, table.sub select { min-width: 90px; }
+tr.error td { color: var(--bad); } tr.warning td { color: var(--warn); }
+.err { color: var(--bad); } .warn { color: var(--warn); }
+#toast { position: fixed; bottom: 16px; right: 16px; background: var(--panel2); border: 1px solid var(--gold); padding: 10px 14px; border-radius: 8px; }
+@media (max-width: 800px) { #main { grid-template-columns: 1fr; } #list { max-height: 40vh; border-right: 0; border-bottom: 1px solid var(--line); } .grid6 { grid-template-columns: repeat(3, 1fr); } }
+</style>
+</head>
+<body>
+<script>/*__BUNDLE__*/</script>
+</body>
+</html>
