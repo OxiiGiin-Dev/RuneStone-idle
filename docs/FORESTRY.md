@@ -22,7 +22,8 @@ p   = min(0.95, q (1 + min(B, 60) / 100))
 - `π` (per tree, frozen in `TIMBERS`) is the chance at the tree's requirement with the best untempered hatchet of that level.
   `c` is derived from it in `content.ts` (`treeConstant`). They are calibration constants: changing one moves that tree's pace.
 - `B` is the summed chance bonus (percent): gathering/Forestry/skilling speed mods, Sanctum `speed` fx, 1.5 per Honed rank,
-  Keen Edge (Forester's Lodge, +1.5 a rank) and a tempered hatchet (+4). It is capped at 60.
+  a tempered hatchet (+4), and the Lodge's Keen Edge (+1.5 a rank) and Swift Felling (+1 a rank). The pool is capped at 56, tempering adds
+  at most 4, and the Lodge points are added after both caps: at most 56 + 4 + 7.5 = 67.5 (see the cap section).
 - XP per log is set by the pacing pass from `1500 · π` attempts-and-successes per hour at the tree's own level; vines and groves
   use a 1.15 share of the gathering curve.
 
@@ -77,23 +78,28 @@ Definitions are in `src/data/shops.ts`; purchases in `src/engine/tokens.ts`.
 
 | Upgrade | Ranks | Per rank | Kind |
 | --- | --- | --- | --- |
-| Keen Edge | 3 | +1.5 chop-chance points (into the 56 pool) | additive |
-| Swift Felling | 3 | +1% faster swings (into the 56 pool) | additive |
+| Keen Edge | 3 | +1.5 chop-chance points (outside the caps) | additive |
+| Swift Felling | 3 | +1 chop-chance point (outside the caps) | additive |
 | Bountiful Harvest | 3 | +1% extra-log chance | additive |
-| Timber Wisdom | 5 | +1% Forestry XP | additive |
+| Timber Wisdom | 5 | +0.4% Forestry XP | additive |
 | Nest Seeker | 5 | +4% Runic Nest chance | relative |
 | Felling Awareness | 3 | +4% Felling Focus frequency | relative |
 | Focused Precision | 3 | +3% Focus reward XP | relative |
 | Vine Specialist | 5 | +1.5% vine XP | additive |
 | Canopy Forager | 5 | +4% vine nest chance | relative |
-| Ancient Endurance | 3 | +5% grove harvesting window | relative |
-| Grove Renewal | 3 | 3% faster grove regrowth | relative |
+| Ancient Bounty | 3 | +1% extra-log chance, ancient grove trees only | additive |
+| Grove Wisdom | 3 | +1% XP, ancient grove trees only | additive |
 | Heartwood Instinct | 5 | +4% Heartwood chance | relative |
 
-Pacing with a full Lodge reproduces the old milestone-era hours (about 293 h fully buffed, 274 h strongest non-Sanctum); with no ranks
-Forestry is slower (482 h unbuffed, inside the 504 h ceiling). `bun tools/balance/forestry.ts` section 6 tabulates each upgrade.
-Known findings (awaiting a design decision): Keen Edge and Swift Felling add nothing once the pool is already at 56 (Sanctum + Haste +
-Lodge), and Ancient Endurance / Grove Renewal add nothing at Forestry 80+ (three trees already give 100% grove uptime).
+Every upgrade counts on every stack (`bun tools/balance/forestry.ts` sections 6 and 7). Hours 1→99 with no ranks → a full Lodge: unbuffed
+482 → 420 h, fully buffed 334 → 298 h, strongest non-Sanctum 310 → 278 h, tier-5 Sanctum with everything and a tempered hatchet 182 → 168.9 h
+(the 168 h floor; 0.9 h of margin). At that strongest stack Keen Edge III adds 2.0% XP/h, Swift Felling III 1.3% and tempering 1.8%.
+
+Decisions behind the current numbers (December 2026): Keen Edge and Swift Felling moved outside the caps, because inside the 56 pool they
+were worth nothing on the strongest stack. That, with Grove Wisdom, took the strongest stack to 165.2 h, so Timber Wisdom went from 1% to 0.4%
+a rank (168.9 h). Ancient Endurance and Grove Renewal were replaced by Ancient Bounty and Grove Wisdom (three grove trees from level 80 already
+give 100% uptime, so the old pair did nothing there); a save with ranks in either is refunded in full on load. Ancient Bounty shares the single
+extra-log roll and its 50% cap, and Heartwood is rolled per tree, never per bonus log. Grove Wisdom is added to the XP sum, not multiplied.
 
 The level-99 Skillcape of Forestry is separate and needs no tokens (Felling Focus 50% more often, +5% extra-log chance, cap 50%). A save
 written before the rebuild that already has Forestry 99 gets the cape once on load (guarded by the absence of `gather` and by the Collection Log).
@@ -106,16 +112,17 @@ hatchet; the calculator checks itself against the preview.
 
 ## The chop-chance bonus cap: 56 + 4
 
-**Rule (approved).** Every chop-chance bonus except a tempered hatchet (gathering, Forestry and skilling speed, the Timber Lodge,
-Honed, Keen Edge, Swift Felling) forms the *pool*, capped at **56** points. A tempered hatchet adds its own **4** on top. The total never passes
-**60** (`FORESTRY.chanceBonusCap`). In code (`src/data/forestry.ts`):
+**Rule (approved).** Every temporary or gear chop-chance bonus (gathering, Forestry and skilling speed, the Timber Lodge, Honed) forms the
+*pool*, capped at **56** points. A tempered hatchet adds its own **4** on top; pool and tool together never pass **60**
+(`FORESTRY.chanceBonusCap`). The Forester's Lodge's permanent points (`forestryChancePct`: Keen Edge up to 4.5, Swift Felling up to 3) are
+added after both caps, so a bought rank always counts: the largest total is 67.5. In code (`src/data/forestry.ts`):
 
 ```
-bonusTotal(pool, tool) = min(56, max(0, pool)) + min(4, max(0, tool))     // 56 = chanceBonusCap - temper.chancePct
-effectiveChance(q, pool, tool) = min(0.95, q * (1 + bonusTotal(pool, tool) / 100))
+bonusTotal(pool, tool, perm) = min(56, max(0, pool)) + min(4, max(0, tool)) + max(0, perm)     // 56 = chanceBonusCap - temper.chancePct
+effectiveChance(q, pool, tool, perm) = min(0.95, q * (1 + bonusTotal(pool, tool, perm) / 100))
 ```
 
-`chopParts()` in `engine/skilling.ts` splits the sum into `pool` and `tool` (the tool part is read from the equipped hatchet in the
+`chopParts()` in `engine/skilling.ts` splits the sum into `pool`, `tool` and `perm` (the tool part is read from the equipped hatchet in the
 toolbelt only, so unequipping removes it and a tempered hatchet in the vault counts for nothing). The runtime (`chopChance`), the
 preview, the Forestry card and `tools/balance/forestry.ts` all call the same `effectiveChance` / `bonusTotal`. The cap is
 Forestry-only; no other skill's cap changed, and the 95% ceiling, the chance formula and the diminishing-returns curve are untouched.

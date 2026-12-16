@@ -61,10 +61,12 @@ export function doubleChance(s: PlayerState, def: ActionDefinition, mods: Mods =
   if (def.mode === 'craft') return ARTISAN_SKILLS.includes(def.skill) ? clamp(mods.doubleCraftPct / 100, 0, 1) : 0;   // Grandmaster Crafter Flask
   if (def.mode !== 'gather') return 0;
   let p = mods.doubleGatherPct;
-  if (def.skill === 'forestry') return clamp(Math.min(FORESTRY.extraLogCap, p + mods.extraLogPct) / 100, 0, 1);
+  if (def.skill === 'forestry') return clamp(Math.min(FORESTRY.extraLogCap, p + mods.extraLogPct + (def.chop?.grove ? mods.groveExtraLogPct : 0)) / 100, 0, 1);   // Ancient Bounty: grove trees only, the same single roll and cap
   if (def.skill === 'angling') p += (def.toolSlot && s.toolbelt[def.toolSlot] ? ITEMS[s.toolbelt[def.toolSlot]!].tool?.doublePct ?? 0 : 0) + mods.doubleCatchPct + (activeBait(s)?.doublePct ?? 0);
   return clamp(p / 100, 0, 1);
 }
+/** Grove Wisdom: extra XP (as a fraction) from ancient grove trees, added to the skill's XP sum like any other XP percentage. */
+export const groveXp = (def: ActionDefinition, mods: Mods) => (def.chop?.grove ? mods.groveXpPct / 100 : 0);
 /** Multiplier on bonus-drop chances: rare catches when Angling, relic finds when excavating. */
 export const rareMult = (s: PlayerState, def: ActionDefinition, mods: Mods) =>
   def.skill === 'angling' ? 1 + (mods.rareCatchPct + (activeBait(s)?.rarePct ?? 0)) / 100 : def.mode === 'excavate' ? 1 + mods.relicFindPct / 100 : 1;
@@ -79,18 +81,18 @@ const ownDropMult = (def: ActionDefinition, item: string, mods: Mods) => def.ski
  *  `tool` (the equipped hatchet's tempering points, read from the toolbelt only, so unequipping removes it). The split cap is applied in `bonusTotal`. */
 export function chopParts(s: PlayerState, def: ActionDefinition, mods: Mods) {
   const hatchet = s.toolbelt.hatchet ? ITEMS[s.toolbelt.hatchet] : null;
-  return { pool: mods.gatherSpeedPct + mods.forestrySpeedPct + mods.skillSpeedPct + fx(s, 'speed', 'forestry') + 1.5 * toolPerk(s, def, 'honed') + mods.forestryChancePct,
-    tool: hatchet?.tool?.chancePct ?? 0 };
+  return { pool: mods.gatherSpeedPct + mods.forestrySpeedPct + mods.skillSpeedPct + fx(s, 'speed', 'forestry') + 1.5 * toolPerk(s, def, 'honed'),
+    tool: hatchet?.tool?.chancePct ?? 0, perm: mods.forestryChancePct };
 }
 /** The raw sum of the two parts (before any cap). */
-export function chopBonus(s: PlayerState, def: ActionDefinition, mods: Mods): number { const { pool, tool } = chopParts(s, def, mods); return pool + tool; }
+export function chopBonus(s: PlayerState, def: ActionDefinition, mods: Mods): number { const { pool, tool, perm } = chopParts(s, def, mods); return pool + tool + perm; }
 /** The bonus that actually applies, after the split cap (at most FORESTRY.chanceBonusCap). */
-export function chopBonusApplied(s: PlayerState, def: ActionDefinition, mods: Mods): number { const { pool, tool } = chopParts(s, def, mods); return bonusTotal(pool, tool); }
+export function chopBonusApplied(s: PlayerState, def: ActionDefinition, mods: Mods): number { const { pool, tool, perm } = chopParts(s, def, mods); return bonusTotal(pool, tool, perm); }
 /** Chance this attempt fells a log. `focus`: include a running Felling Focus (false for previews, which average it in). */
 export function chopChance(s: PlayerState, def: ActionDefinition, mods: Mods, focus = true): number {
   const hatchet = s.toolbelt.hatchet ? ITEMS[s.toolbelt.hatchet] : null;
   if (!def.chop || !hatchet?.tool?.power) return 0;
-  const { pool, tool } = chopParts(s, def, mods), p = effectiveChance(rawChance(def.chop.c, def.chop.pi, hatchet.tool.power, lvl(s, 'forestry')), pool, tool);
+  const { pool, tool, perm } = chopParts(s, def, mods), p = effectiveChance(rawChance(def.chop.c, def.chop.pi, hatchet.tool.power, lvl(s, 'forestry')), pool, tool, perm);
   return focus && s.surge?.kind === 'felling' ? focusChance(p) : p;
 }
 /** An ancient grove's saved circuit (created on first use). */
@@ -284,7 +286,7 @@ function complete(s: PlayerState, a: SkillActivity, def: ActionDefinition, mods:
       }
     }
   }
-  addXp(s, def.skill, def.xp * xpMult, xpGlobal(s, def.skill, mods));
+  addXp(s, def.skill, def.xp * xpMult, xpGlobal(s, def.skill, mods) + groveXp(def, mods));
 
   if (def.skill === 'angling' && s.bait && count(s, s.bait) > 0 && (mods.baitSavePct <= 0 || rand(s) * 100 >= mods.baitSavePct)) removeItem(s, s.bait, 1);
 
@@ -412,6 +414,6 @@ function rateOf(s: PlayerState, def: ActionDefinition, mods: Mods): Rates {
   }
   for (const i of def.inputs ?? []) gcEach -= ITEMS[i.item].value * i.qty * n;
   if (def.skill === 'angling' && s.bait && activeBait(s)) gcEach -= ITEMS[s.bait].value * (1 - Math.min(100, mods.baitSavePct) / 100);
-  return { perHour, xpHr: perHour * xpEach * (1 - burn) * warmCook * xpFactor(s, def.skill, mods), gcHr: perHour * gcEach, seconds: ticksEach * 0.6, burn, double,
+  return { perHour, xpHr: perHour * xpEach * (1 - burn) * warmCook * (xpFactor(s, def.skill, mods) + groveXp(def, mods)), gcHr: perHour * gcEach, seconds: ticksEach * 0.6, burn, double,
     itemsHr: perHour * itemsEach };
 }

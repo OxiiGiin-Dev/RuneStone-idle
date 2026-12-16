@@ -130,6 +130,10 @@ export interface StatMods {
   forestryXpPct?: number;
   /** Forestry: more XP from vine methods (percent). */
   vineXpPct?: number;
+  /** Forestry: chance points of an extra log, ancient grove trees only (added to the extra-log chance, under the same cap). */
+  groveExtraLogPct?: number;
+  /** Forestry: XP percent from ancient grove trees only (added to the skill's other XP percentages, not multiplied). */
+  groveXpPct?: number;
   /** Forestry: a seized Felling Focus gives this much more XP (percent, relative). */
   focusXpPct?: number;
   /** Forestry: vines turn up Runic Nests this much more often (percent, relative, added to `nestPct`). */

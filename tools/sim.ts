@@ -30,7 +30,8 @@ import { TOKENS, tokenChance, tokenRollTicks, tokensPerHour } from '../src/data/
 import { RANK_COSTS, SHOPS, UPGRADES, shopMods, shopTotal, FORESTERS_LODGE } from '../src/data/shops';
 import { buyUpgrade, nextCost, rankOf, tokenTick, trainingTick } from '../src/engine/tokens';
 import { milestoneXpPct } from '../src/engine/core';
-import { seizeSurge, chopParts, chopBonusApplied } from '../src/engine/skilling';
+import { seizeSurge, chopParts, chopBonusApplied, doubleChance, groveXp } from '../src/engine/skilling';
+import { xpGlobal } from '../src/engine/core';
 import { bonusTotal, effectiveChance, poolCap, groveUptime, groveRegrow, groveWindow } from '../src/data/forestry';
 import { bench as topBench } from './balance/bench';
 import { buy } from '../src/engine/game';
@@ -1438,18 +1439,21 @@ console.log('\n== Forestry: chop model, groves, Heartwood, tempering, crafted-on
     check(bonusTotal(70, 0) === 56 && bonusTotal(70, 4) === 60 && bonusTotal(1000, 1000) === 60 && bonusTotal(-5, 0) === 0, 'more than 56 pool points: 56 untempered, 60 tempered; nothing ever passes 60');
     check(bonusTotal(30, 4) === 34 && bonusTotal(55.5, 4) === 59.5 && bonusTotal(30, 0) === 30, 'below the cap a tempered hatchet simply adds its 4 (the old behaviour: weaker setups are untouched)');
     check(Math.abs(effectiveChance(0.4, 62, 4) / 0.4 - 1.6) < 1e-12 && Math.abs(effectiveChance(0.4, 62, 0) / 0.4 - 1.56) < 1e-12 && effectiveChance(0.9, 62, 4) === F.maxChance, 'effectiveChance applies the split cap and the 95% ceiling');
+    check(bonusTotal(70, 4, 4.5) === 64.5 && bonusTotal(70, 0, 4.5) === 60.5 && bonusTotal(30, 4, 4.5) === 38.5 && bonusTotal(30, 0, -3) === 30 && Math.abs(effectiveChance(0.4, 62, 4, 4.5) / 0.4 - 1.645) < 1e-12, 'Keen Edge points are added after both caps: 56 + 4 + 4.5 = 64.5 at most, and always count in full');
     // the same through real states: Sanctum tier 5 + full gives a pool of exactly 56; adding Haste pushes it to 62
     const a = ACTIONS.chop_starwood, FULL = { keen_edge: 3, swift_felling: 3 }, top = (o: { tempered?: boolean; draught?: string }, shop: Record<string, number> = {}) => { const s = topBench('forestry', 99, 'full', { sanctum: 5, ...o }); s.aetherCache = true; s.shop = shop; return s; };
-    // Sanctum tier 5 + everything gives a pool of 51; two ranks each of Keen Edge (+3) and Swift Felling (+2) make exactly 56; the full Lodge and Haste go well past it
-    const at56 = top({}, { keen_edge: 2, swift_felling: 2 }), at56t = top({ tempered: true }, { keen_edge: 2, swift_felling: 2 }), over = top({ draught: 'artisans_haste' }, FULL), overT = top({ draught: 'artisans_haste', tempered: true }, FULL);
+    // Sanctum tier 5 + everything gives a pool of 51, under the cap; Artisan's Haste takes it to 57, over it. Keen Edge and Swift Felling are never in the pool.
+    const under = top({}, FULL), underT = top({ tempered: true }, FULL), over = top({ draught: 'artisans_haste' }, FULL), overT = top({ draught: 'artisans_haste', tempered: true }, FULL), noKeen = top({ draught: 'artisans_haste', tempered: true }, { swift_felling: 3 }), noSwift = top({ draught: 'artisans_haste', tempered: true }, { keen_edge: 3 });
     const P = (s: PlayerState) => chopParts(s, a, collectMods(s)), applied = (s: PlayerState) => chopBonusApplied(s, a, collectMods(s)), chance = (s: PlayerState) => chopChance(s, a, collectMods(s), false);
-    check(Math.abs(P(at56).pool - 56) < 1e-9 && P(at56).tool === 0 && Math.abs(applied(at56) - 56) < 1e-9, `56 pool + untempered: bonus ${applied(at56)}`);
-    check(Math.abs(P(at56t).pool - 56) < 1e-9 && P(at56t).tool === 4 && Math.abs(applied(at56t) - 60) < 1e-9, `56 pool + tempered: bonus ${applied(at56t)}`);
-    check(P(over).pool > 56 && Math.abs(applied(over) - 56) < 1e-9, `over 56 untempered: pool ${P(over).pool.toFixed(1)} counts as 56`);
-    check(P(overT).pool > 56 && Math.abs(applied(overT) - 60) < 1e-9, `over 56 tempered: pool ${P(overT).pool.toFixed(1)} counts as 56, plus 4 = 60`);
-    const gain = chance(overT) / chance(over) - 1;
-    check(Math.abs(chance(overT) / chance(over) - 1.6 / 1.56) < 1e-12 && gain > 0.025, `tempering is worth ${(gain * 100).toFixed(2)}% chop chance at the strongest stack (it was 0.00%)`);
-    check([at56, at56t, over, overT].every(s => applied(s) <= cap), 'the applied bonus never passes 60 on any of the four');
+    check(Math.abs(P(under).pool - 51) < 1e-9 && P(under).perm === 7.5 && P(under).tool === 0 && Math.abs(applied(under) - 58.5) < 1e-9, `pool 51 + Keen Edge 4.5 + Swift Felling 3, untempered: bonus ${applied(under)}`);
+    check(P(underT).tool === 4 && Math.abs(applied(underT) - 62.5) < 1e-9, `pool 51 + tempering 4 + 7.5 Lodge points: bonus ${applied(underT)}`);
+    check(P(over).pool > 56 && Math.abs(applied(over) - 63.5) < 1e-9, `over 56 untempered: pool ${P(over).pool.toFixed(1)} counts as 56, + 7.5 Lodge points = 63.5`);
+    check(P(overT).pool > 56 && Math.abs(applied(overT) - 67.5) < 1e-9, `over 56 tempered: 56 + 4 + 7.5 = ${applied(overT)}`);
+    const gain = chance(overT) / chance(over) - 1, keen = chance(overT) / chance(noKeen) - 1, swift = chance(overT) / chance(noSwift) - 1;
+    check(Math.abs(chance(overT) / chance(over) - 1.675 / 1.635) < 1e-12 && gain > 0.02, `tempering is worth ${(gain * 100).toFixed(2)}% chop chance at the strongest stack`);
+    check(Math.abs(chance(overT) / chance(noKeen) - 1.675 / 1.63) < 1e-12 && keen > 0.025, `Keen Edge III is worth ${(keen * 100).toFixed(2)}% chop chance at the strongest stack (it was 0.00% inside the pool)`);
+    check(Math.abs(chance(overT) / chance(noSwift) - 1.675 / 1.645) < 1e-12 && swift > 0.015, `Swift Felling III is worth ${(swift * 100).toFixed(2)}% chop chance at the strongest stack (it was 0.00% inside the pool)`);
+    check([under, underT, over, overT].every(s => applied(s) <= 67.5), 'the applied bonus never passes 67.5 on any of the four');
     // the runtime's preview is the same number: hourly rates move by the same ratio
     const xr = (s: PlayerState) => ratesFor(s, a).xpHr; check(xr(overT) > xr(over) * 1.015 && xr(overT) < xr(over) * 1.03, `XP/h ${k(xr(over))} → ${k(xr(overT))} with tempering at the strongest stack`);
     // weaker stack: identical to the old single cap
@@ -1459,7 +1463,7 @@ console.log('\n== Forestry: chop model, groves, Heartwood, tempering, crafted-on
     { const s = top({ tempered: true, draught: 'artisans_haste' }, FULL); startAction(s, 'chop_starwood'); for (let i = 0; i < 300; i++) tick(s);
       const cT = chance(s), baseId = (s.toolbelt.hatchet as string).replace('_tempered', ''); addItem(s, baseId, 1); s.augments[baseId] = JSON.parse(JSON.stringify(s.augments[s.toolbelt.hatchet as string]));   // the same gizmos on both, so only the tempering differs
       check(equip(s, baseId) === null && s.activity?.kind === 'skill' && P(s).tool === 0 && count(s, baseId + '_tempered') === 1, 'switching to the untempered hatchet mid-gather removes the 4 points and keeps the task going');
-      const cU = chance(s); check(Math.abs(cT / cU - 1.6 / 1.56) < 1e-12, `the next swing uses the new chance (${(cT * 100).toFixed(2)}% → ${(cU * 100).toFixed(2)}%)`);
+      const cU = chance(s); check(Math.abs(cT / cU - 1.675 / 1.635) < 1e-12, `the next swing uses the new chance (${(cT * 100).toFixed(2)}% → ${(cU * 100).toFixed(2)}%)`);
       check(equip(s, baseId + '_tempered') === null && Math.abs(chance(s) - cT) < 1e-12 && count(s, baseId) === 1, 'switching back restores it exactly, and no hatchet is lost or counted twice');
       const none = serialize(s); s.toolbelt.hatchet = null; check(P(s).tool === 0 && chopChance(s, a, collectMods(s), false) === 0 && serialize(s) !== none, 'with no hatchet in the toolbelt there is no bonus and no chance');
       check(P(top({ tempered: true }, FULL)).tool === 4 && P(top({}, FULL)).tool === 0, 'the 4 points come from the equipped hatchet alone: a tempered one in the vault adds nothing'); }
@@ -1510,6 +1514,11 @@ console.log('\n== Runic Tokens and the Forester\'s Lodge ==');
     for (let i = 0; i < 60000; i++) { tick(a); tick(c); if (i % 37 === 0) { c = deserialize(serialize(c)); c.aetherCache = true; } if (i % 5000 === 4999) { startAction(c, i % 10000 === 4999 ? 'chop_oak' : 'chop_ash'); startAction(a, i % 10000 === 4999 ? 'chop_oak' : 'chop_ash'); } }
     check(a.runic.earned === c.runic.earned && a.runic.ticks === c.runic.ticks && a.runic.rng === c.runic.rng, `reloading every 37 ticks and switching tasks gives exactly the tokens of an uninterrupted run (${a.runic.earned} = ${c.runic.earned})`); }
   // persistence
+  { const s = working(); s.runic.tokens = 2; s.shop.keen_edge = 1; const raw = JSON.parse(serialize(s)); raw.shop.ancient_endurance = 3; raw.shop.grove_renewal = 2; migrationNotes.length = 0;
+    const r = deserialize(JSON.stringify(raw)), noted = migrationNotes.some(n => /refunded/.test(n)), again = deserialize(serialize(r));
+    check(r.runic.tokens === 2 + 10 + 4 && !('ancient_endurance' in r.shop) && !('grove_renewal' in r.shop) && r.shop.keen_edge === 1 && again.runic.tokens === r.runic.tokens && noted,
+      `ranks in the retired Ancient Endurance (3) and Grove Renewal (2) are refunded once, 14 tokens (${r.runic.tokens - 2}); a second load refunds nothing`);
+    check(serialize(deserialize(serialize(r))) === serialize(r), 'the refunded save reloads byte for byte'); }
   { const s = working(); s.runic.tokens = 7; s.runic.earned = 9; s.runic.ticks = 41; s.shop.keen_edge = 2; const r = deserialize(serialize(s));
     check(r.runic.tokens === 7 && r.runic.earned === 9 && r.runic.ticks === 41 && r.runic.rng === s.runic.rng && r.shop.keen_edge === 2, 'tokens, lifetime total, the partial block, the stream and ranks survive save and load');
     r.aetherCache = true; backfillLog(r); check(serialize(deserialize(serialize(r))) === serialize(r), 'and the save round-trips byte for byte');
@@ -1525,7 +1534,7 @@ console.log('\n== Runic Tokens and the Forester\'s Lodge ==');
     check(sh.upgrades.length === 12 && three.length === 7 && five.length === 5 && sh.upgrades.every(u => u.max >= 3 && u.max <= 5), 'twelve upgrades: seven of three ranks, five of five');
     check(RANK_COSTS[3].join() === '1,3,6' && RANK_COSTS[5].join() === '1,3,6,10,15' && shopTotal(sh) === 245, `costs 1/3/6 and 1/3/6/10/15, 245 tokens in all (${shopTotal(sh)})`);
     check(sh.name === "Forester's Lodge" && SHOPS.length === 1, "the shop is the Forester's Lodge, and no other skill has an upgrade list yet");
-    const want: Record<string, [number, string, number, number]> = { keen_edge: [3, 'forestryChancePct', 1.5, 1], swift_felling: [3, 'forestrySpeedPct', 1, 1], bountiful_harvest: [3, 'extraLogPct', 1, 1], timber_wisdom: [5, 'forestryXpPct', 1, 1], nest_seeker: [5, 'nestPct', 4, 1], felling_awareness: [3, 'fellingMult', 4, 100], focused_precision: [3, 'focusXpPct', 3, 1], vine_specialist: [5, 'vineXpPct', 1.5, 1], canopy_forager: [5, 'vineNestPct', 4, 1], ancient_endurance: [3, 'groveWindowPct', 5, 1], grove_renewal: [3, 'groveRegrowPct', 3, 1], heartwood_instinct: [5, 'heartwoodPct', 4, 1] };
+    const want: Record<string, [number, string, number, number]> = { keen_edge: [3, 'forestryChancePct', 1.5, 1], swift_felling: [3, 'forestryChancePct', 1, 1], bountiful_harvest: [3, 'extraLogPct', 1, 1], timber_wisdom: [5, 'forestryXpPct', 0.4, 1], nest_seeker: [5, 'nestPct', 4, 1], felling_awareness: [3, 'fellingMult', 4, 100], focused_precision: [3, 'focusXpPct', 3, 1], vine_specialist: [5, 'vineXpPct', 1.5, 1], canopy_forager: [5, 'vineNestPct', 4, 1], ancient_bounty: [3, 'groveExtraLogPct', 1, 1], grove_wisdom: [3, 'groveXpPct', 1, 1], heartwood_instinct: [5, 'heartwoodPct', 4, 1] };
     check(Object.entries(want).every(([id, [mx, key, per, scale]]) => { const u = UPGRADES[id]; return u && u.max === mx && u.effect.key === key && Math.abs(u.effect.per * u.effect.scale - per) < 1e-12 && u.effect.scale === scale; }), 'every upgrade has the approved maximum rank and effect per rank');
     check(Object.keys(want).length === 12 && Object.keys(want).every(id => UPGRADES[id]), 'all twelve are present'); }
   // purchasing: validation, atomicity, escalation, universal spending
@@ -1544,20 +1553,27 @@ console.log('\n== Runic Tokens and the Forester\'s Lodge ==');
   { const s = newPlayer(1); s.runic.tokens = 500; for (const id in UPGRADES) while (nextCost(s, id) !== null) buyUpgrade(s, id);
     const m = collectMods(s), z = collectMods(newPlayer(1));
     const d = (k: keyof typeof m) => m[k] - z[k];
-    check(Math.abs(d('forestryChancePct') - 4.5) < 1e-9 && Math.abs(d('forestrySpeedPct') - 3) < 1e-9 && Math.abs(d('extraLogPct') - 3) < 1e-9 && Math.abs(d('forestryXpPct') - 5) < 1e-9 && Math.abs(d('nestPct') - 20) < 1e-9 && Math.abs(d('fellingMult') - 0.12) < 1e-9
-      && Math.abs(d('focusXpPct') - 9) < 1e-9 && Math.abs(d('vineXpPct') - 7.5) < 1e-9 && Math.abs(d('vineNestPct') - 20) < 1e-9 && Math.abs(d('groveWindowPct') - 15) < 1e-9 && Math.abs(d('groveRegrowPct') - 9) < 1e-9 && Math.abs(d('heartwoodPct') - 20) < 1e-9, 'fully upgraded: every modifier is rank × the approved per-rank value');
+    check(Math.abs(d('forestryChancePct') - 7.5) < 1e-9 && d('forestrySpeedPct') === 0 && Math.abs(d('extraLogPct') - 3) < 1e-9 && Math.abs(d('forestryXpPct') - 2) < 1e-9 && Math.abs(d('nestPct') - 20) < 1e-9 && Math.abs(d('fellingMult') - 0.12) < 1e-9
+      && Math.abs(d('focusXpPct') - 9) < 1e-9 && Math.abs(d('vineXpPct') - 7.5) < 1e-9 && Math.abs(d('vineNestPct') - 20) < 1e-9 && Math.abs(d('groveExtraLogPct') - 3) < 1e-9 && Math.abs(d('groveXpPct') - 3) < 1e-9 && d('groveWindowPct') === 0 && d('groveRegrowPct') === 0 && Math.abs(d('heartwoodPct') - 20) < 1e-9, 'fully upgraded: every modifier is rank × the approved per-rank value');
     const half = newPlayer(1); half.runic.tokens = 4; buyUpgrade(half, 'keen_edge'); buyUpgrade(half, 'keen_edge'); check(Math.abs(collectMods(half).forestryChancePct - 3) < 1e-9 && shopMods({ keen_edge: 2 }).forestryChancePct === 3, 'ranks activate automatically as bought (2 ranks = +3 points)');
     // the effects in play
     const xpOf = (mk: (s: PlayerState) => void, id: string, lv = 98) => { const p = newPlayer(1); p.skills.forestry.xp = XP_TABLE[lv]; p.toolbelt.hatchet = 'aetherite_hatchet'; mk(p); return ratesFor(p, ACTIONS[id]); };
     const ranks = (r: Record<string, number>) => (p: PlayerState) => { p.shop = r; };
     const r0 = xpOf(() => {}, 'chop_starwood'), r1 = xpOf(ranks({ timber_wisdom: 5 }), 'chop_starwood');
-    check(Math.abs(r1.xpHr / r0.xpHr - (1 + 0.05) / 1) < 1e-9 || Math.abs(r1.xpHr / r0.xpHr - 1.05) < 0.002, `Timber Wisdom V: +5% Forestry XP (${(r1.xpHr / r0.xpHr).toFixed(4)}×)`);
+    check(Math.abs(r1.xpHr / r0.xpHr - 1.02) < 1e-9, `Timber Wisdom V: +2% Forestry XP (${(r1.xpHr / r0.xpHr).toFixed(4)}×)`);
     const v0 = xpOf(() => {}, 'vine_strangle'), v1 = xpOf(ranks({ vine_specialist: 5 }), 'vine_strangle'); check(Math.abs(v1.xpHr / v0.xpHr - 1.075) < 1e-9, 'Vine Specialist V: +7.5% vine XP');
     check(Math.abs(xpOf(ranks({ vine_specialist: 5 }), 'chop_starwood').xpHr / r0.xpHr - 1) < 1e-12, 'and nothing for ordinary trees');
     const k0 = xpOf(() => {}, 'chop_starwood'), k1 = xpOf(ranks({ keen_edge: 3 }), 'chop_starwood'); check(k1.xpHr > k0.xpHr, 'Keen Edge raises the chop chance');
-    const g0 = xpOf(() => {}, 'grove_spiritwood', 75), g1 = xpOf(ranks({ ancient_endurance: 3 }), 'grove_spiritwood', 75), g2 = xpOf(ranks({ grove_renewal: 3 }), 'grove_spiritwood', 75); check(g1.xpHr > g0.xpHr && g2.xpHr > g0.xpHr, 'Ancient Endurance and Grove Renewal raise grove uptime and grove XP while the circuit has two trees (levels 60-79)');
-    { const h0 = xpOf(() => {}, 'grove_starwood', 90), h1 = xpOf(ranks({ ancient_endurance: 3, grove_renewal: 3 }), 'grove_starwood', 90); check(Math.abs(h1.xpHr / h0.xpHr - 1) < 1e-12, 'with three trees (level 80) the circuit never gaps, so uptime is already 100% and neither upgrade changes the rate: reported in the Lodge balance study'); }
-    check(Math.abs(groveUptime(3, groveRegrow(0), groveWindow(15)) - Math.min(1, 3 * 575 / (575 + 1000))) < 1e-12 && groveRegrow(9) === 910, 'a window of 575 ticks and a regrowth of 910 at full ranks'); }
+    { const g0 = xpOf(() => {}, 'grove_starwood'), g1 = xpOf(ranks({ grove_wisdom: 3 }), 'grove_starwood'), b1 = xpOf(ranks({ ancient_bounty: 3 }), 'grove_starwood');
+      check(g1.xpHr > g0.xpHr && Math.abs(g1.itemsHr / g0.itemsHr - 1) < 1e-12 && b1.itemsHr > g0.itemsHr && Math.abs(b1.xpHr / g0.xpHr - 1) < 1e-12, 'Grove Wisdom raises grove XP only; Ancient Bounty raises grove logs only');
+      for (const id of ['vine_strangle', 'chop_starwood', ACTIONS.grove_starwood.chop!.grove!.understory]) { const z = xpOf(() => {}, id), w = xpOf(ranks({ grove_wisdom: 3, ancient_bounty: 3 }), id); check(z.xpHr === w.xpHr && z.itemsHr === w.itemsHr, `neither touches ${ACTIONS[id].name}`); }
+      const p = newPlayer(1); p.skills.forestry.xp = XP_TABLE[98]; p.shop = { ancient_bounty: 3 }; const gt = ACTIONS.grove_starwood;
+      const base = newPlayer(1); base.skills.forestry.xp = XP_TABLE[98]; check(Math.abs(doubleChance(p, gt) - doubleChance(base, gt) - 0.03) < 1e-12, 'Ancient Bounty III: +3 points on the single extra-log roll of a grove tree');
+      const q = newPlayer(1); q.skills.forestry.xp = XP_TABLE[98]; q.shop = { grove_wisdom: 3 }; check(Math.abs(xpGlobal(q, 'forestry', collectMods(q)) + groveXp(gt, collectMods(q)) - xpGlobal(base, 'forestry') - 0.03) < 1e-12, 'Grove Wisdom III adds 3 points to the XP sum (additive, not a multiplier)'); }
+    // the drops of a grove tree do not ride on the extra log: run the same seeded grove twice, with and without Ancient Bounty, and compare Heartwood per grove log
+    { const run = (shop: Record<string, number>) => { const p = newPlayer(7); p.skills.forestry.xp = XP_TABLE[99]; p.toolbelt.hatchet = 'aetherite_hatchet'; p.shop = shop; startAction(p, 'grove_starwood'); for (let i = 0; i < 300000; i++) tick(p); return { logs: count(p, 'starwood_log'), heart: count(p, 'heartwood') }; };
+      const r0 = run({}), r1 = run({ ancient_bounty: 3 });
+      check(r1.logs > r0.logs && Math.abs(r1.heart / r0.heart - 1) < 0.15, `300,000 ticks of the Starwood grove: logs ${r0.logs} → ${r1.logs}; Heartwood ${r0.heart} → ${r1.heart} (rolled per tree, never per bonus log)`); } }
   // the old milestones are gone, the cape is not
   { const s = newPlayer(1); s.skills.forestry.xp = XP_TABLE[99]; const m = collectMods(s);
     check(m.forestryChancePct === 0 && m.nestPct === 0 && m.groveRegrowPct === 0 && milestoneXpPct(s, 'forestry') === 0, 'at Forestry 99 the old Sure Grip, Keen Eye, Grove Keeper and +4% XP milestones give nothing');

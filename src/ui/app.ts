@@ -326,7 +326,7 @@ function liveSkill(skill: SkillId) {
   }
   if (skill === 'forestry') {
     const h = S.toolbelt.hatchet ? ITEMS[S.toolbelt.hatchet] : null, mods = collectMods(S), b = h ? chopBonusApplied(S, ACTIONS.chop_ash, mods) : 0;
-    extra = `<div class="meter">${icon('axe', '#7FB069')}<div><b>${h ? `${h.name} <span class="dim">· power ${fmt(h.tool!.power ?? 0)}${h.tool!.chancePct ? ` · tempered +${h.tool!.chancePct}%` : ''}</span>` : '<span class="neg">No hatchet</span>'}</b><small>Every ${(FORESTRY.attemptTicks * 0.6).toFixed(1)} s you swing and roll the tree's chop chance: a better hatchet and a higher level raise it, up to about 1.3× the tree's chance at its requirement. Bonuses on top: <b>+${b.toFixed(0)}%</b> of ${FORESTRY.chanceBonusCap}% max (${poolCap()} from everything else, ${FORESTRY.temper.chancePct} from a tempered hatchet). Hatchets are made at Forging.</small></div></div>`;
+    extra = `<div class="meter">${icon('axe', '#7FB069')}<div><b>${h ? `${h.name} <span class="dim">· power ${fmt(h.tool!.power ?? 0)}${h.tool!.chancePct ? ` · tempered +${h.tool!.chancePct}%` : ''}</span>` : '<span class="neg">No hatchet</span>'}</b><small>Every ${(FORESTRY.attemptTicks * 0.6).toFixed(1)} s you swing and roll the tree's chop chance: a better hatchet and a higher level raise it, up to about 1.3× the tree's chance at its requirement. Bonuses on top: <b>+${b.toFixed(b % 1 ? 1 : 0)}%</b> (at most ${poolCap()} from buffs and gear, ${FORESTRY.temper.chancePct} from a tempered hatchet, plus Keen Edge and Swift Felling). Hatchets are made at Forging.</small></div></div>`;
   }
   if (skill === 'forestry' && S.surge?.kind === 'felling') {
     const sg = S.surge;

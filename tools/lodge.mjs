@@ -21,7 +21,7 @@ for (const [name, w, h] of [['desktop', 1440, 1000], ['mobile', 390, 844]]) {
     overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1 }));
   let i = await info();
   check(i.cards === 12 && i.tokens === '4' && /5 of 46 ranks/.test(i.text) && i.maxed === 1, `${name}: 12 cards, 4 tokens, 5 of 46 ranks bought, Timber Wisdom MAXED (${i.cards} cards, ${i.tokens} tokens)`);
-  check(/Now: \+5% Forestry XP/.test(i.text) && /Next: \+1\.5 points chop chance/.test(i.text) && /relative increase/.test(i.text) && /additive/.test(i.text), `${name}: cards show current and next bonuses and say whether each is additive or relative`);
+  check(/Now: \+2% Forestry XP/.test(i.text) && /Next: \+1\.5 points chop chance/.test(i.text) && /relative increase/.test(i.text) && /additive/.test(i.text), `${name}: cards show current and next bonuses and say whether each is additive or relative`);
   check(!i.overflow, `${name}: the page does not scroll sideways`);
   check(await click('[data-act="upgrade"][data-id="keen_edge"]'), `${name}: buying Keen Edge rank 1`); i = await info();
   check(i.tokens === '3' && /Rank 1 \/ 3/.test(i.text) && /Now: \+1\.5 points chop chance/.test(i.text), `${name}: the balance falls to 3 and the card shows rank 1 (${i.tokens})`);

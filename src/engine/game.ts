@@ -22,7 +22,7 @@ import { BUILDING, fx, TIERS, WORKERS } from '../data/sanctum';
 import { OFFLINE_SIPHON_WINDOW } from '../data/pace';
 import { BESTIARY, LOG_KEYS } from '../data/codex';
 import { tokenRollTicks } from '../data/tokens';
-import { UPGRADES } from '../data/shops';
+import { RETIRED_UPGRADES, UPGRADES } from '../data/shops';
 import { tokenTick, trainingTick } from './tokens';
 import { aetherTick, augmentable, ITEM_MAX_XP, loadCell, machineAccepts, machineRun, pruneAugments } from './aether';
 
@@ -386,7 +386,10 @@ export function deserialize(json: string): PlayerState {
   s.charge = Math.max(0, Math.min(CHARGE_CAP, num(raw.charge, 0)));
   s.autoSiphon = raw.autoSiphon !== false;
   { const r = raw.runic ?? {}; s.runic = { tokens: Math.max(0, Math.floor(num(r.tokens, 0))), earned: Math.max(0, Math.floor(num(r.earned, 0))), ticks: Math.max(0, Math.min(tokenRollTicks() - 1, Math.floor(num(r.ticks, 0)))), rng: num(r.rng, s.rng ^ 0x5EED7041) | 0 };   // an old save has no token stream yet: derive one from its own seed, so loading it twice gives the same game
-    s.shop = {}; for (const id in raw.shop ?? {}) { const u = UPGRADES[id], n = Math.max(0, Math.min(u?.max ?? 0, Math.floor(num(raw.shop[id], 0)))); if (u && n > 0) s.shop[id] = n; } }
+    s.shop = {}; for (const id in raw.shop ?? {}) { const u = UPGRADES[id], n = Math.max(0, Math.min(u?.max ?? 0, Math.floor(num(raw.shop[id], 0)))); if (u && n > 0) s.shop[id] = n; }
+    // A retired upgrade is refunded in full, once: its id is dropped from the shop above, so the next load finds nothing to refund.
+    let back = 0; for (const id in raw.shop ?? {}) { const c = RETIRED_UPGRADES[id]; if (c) back += c.slice(0, Math.max(0, Math.min(c.length, Math.floor(num(raw.shop[id], 0))))).reduce((a, b) => a + b, 0); }
+    if (back > 0) { s.runic.tokens += back; migrationNotes.push(`The Forester's Lodge changed: Ancient Endurance and Grove Renewal were replaced by Ancient Bounty and Grove Wisdom. ${back} Runic Token${back > 1 ? 's were' : ' was'} refunded.`); } }
   s.offSiphon = { ticks: Math.max(0, Math.min(OFFLINE_SIPHON_WINDOW, Math.floor(num(raw.offSiphon?.ticks, 0)))), n: Math.max(0, Math.floor(num(raw.offSiphon?.n, 0))) };
   const m = raw.machine ?? {};
   s.machine = { mode: m.mode === 'alchemy' || m.mode === 'condense' ? m.mode : 'off', item: m.item && machineAccepts(ITEMS[m.item]) ? m.item : null, progress: Math.max(0, num(m.progress, 0)) };

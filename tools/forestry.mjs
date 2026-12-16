@@ -12,10 +12,10 @@ const click = async q => { const ok = await page.evaluate(q => { const el = docu
 const shown = async (key) => {
   await click('#menu-btn'); await click('#modal [data-act="menu"][data-id="save"]'); await page.fill('#load-text', saves[key].save); await click('[data-act="load-go"]'); await page.waitForTimeout(400);
   await click('#r-side [data-view="skill:forestry"]'); await page.waitForTimeout(300);
-  return page.evaluate(() => { const m = [...document.querySelectorAll('.meter')].map(e => e.textContent).find(t => /Bonuses on top/.test(t)) ?? ''; return { text: m.replace(/\s+/g, ' '), n: Number((m.match(/\+(\d+)%\s+of/) ?? [])[1]) }; });
+  return page.evaluate(() => { const m = [...document.querySelectorAll('.meter')].map(e => e.textContent).find(t => /Bonuses on top/.test(t)) ?? ''; return { text: m.replace(/\s+/g, ' '), n: Number((m.match(/\+([\d.]+)%\s+\(at most/) ?? [])[1]) }; });
 };
 for (const key of ['plain', 'tempered']) { const r = await shown(key); const want = Math.round(saves[key].applied);
-  check(r.n === want && /of 60% max/.test(r.text), `${key}: the Forestry card shows +${want}% of 60% (it shows ${JSON.stringify(r.text.slice(0, 260))})`); }
+  check(r.n === want && /at most 56 from buffs and gear, 4 from a tempered hatchet, plus Keen Edge and Swift Felling/.test(r.text), `${key}: the Forestry card shows +${want}% and the 56 + 4 + Keen Edge rule (it shows ${JSON.stringify(r.text.slice(0, 260))})`); }
 check(saves.plain.applied === 56 && saves.tempered.applied === 60, `the engine applies 56 untempered and 60 tempered at the strongest stack (${saves.plain.applied}, ${saves.tempered.applied})`);
 check(!errors.length, 'no console errors: ' + errors.join(' | '));
 await browser.close();

@@ -95,7 +95,7 @@ const MOD_KEYS: (keyof StatMods)[] = ['toHit', 'toHitMelee', 'toHitRanged', 'toH
   'focusPerTurn', 'xpPct', 'gatherSpeedPct', 'doubleGatherPct', 'surgeMult', 'warmthMult', 'sellPct', 'secondLife', 'maxHp',
   'anglingSpeedPct', 'doubleCatchPct', 'rareCatchPct', 'baitSavePct', 'burnReducePct', 'noBurn', 'doubleCookPct', 'foodHealPct', 'feastDurationPct',
   'runeBatch', 'runecraftingXpPct', 'runeSavePct', 'scrollSavePct', 'charmSavePct', 'familiarDurationPct', 'familiarToHit',
-  'forestrySpeedPct', 'forestryChancePct', 'nestPct', 'groveRegrowPct', 'fellingMult', 'extraLogPct', 'forestryXpPct', 'vineXpPct', 'focusXpPct', 'vineNestPct', 'groveWindowPct', 'heartwoodPct', 'quarryingSpeedPct', 'forgingSpeedPct', 'relicFindPct', 'foodSavePct', 'regenPct',
+  'forestrySpeedPct', 'forestryChancePct', 'nestPct', 'groveRegrowPct', 'fellingMult', 'extraLogPct', 'forestryXpPct', 'vineXpPct', 'groveExtraLogPct', 'groveXpPct', 'focusXpPct', 'vineNestPct', 'groveWindowPct', 'heartwoodPct', 'quarryingSpeedPct', 'forgingSpeedPct', 'relicFindPct', 'foodSavePct', 'regenPct',
   'junkReducePct', 'rareComponentPct', 'machineSpeedPct', 'itemXpPct', 'chargeSavePct', 'skillingXpPct', 'combatXpPct', 'draughtDurationPct',
   'damagePct', 'damagePctMelee', 'damagePctRanged', 'damagePctMagic', 'saveFortitude', 'saveReflex', 'saveWill', 'spellDc', 'specialResist',
   'skillSpeedPct', 'artisanXpPct', 'doubleCraftPct', 'bountyXpPct', 'clueDropPct', 'surgeRatePct'];

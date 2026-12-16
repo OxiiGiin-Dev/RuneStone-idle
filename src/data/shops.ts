@@ -25,21 +25,23 @@ const up = (id: string, name: string, max: number, effect: UpgradeEffect, desc: 
 const eff = (key: keyof StatMods, per: number, scale: number, unit: UpgradeEffect['unit'], kind: UpgradeEffect['kind'], text: string): UpgradeEffect => ({ key, per, scale, unit, kind, text });
 
 export const FORESTERS_LODGE: ShopDefinition = { skill: 'forestry', name: SHOP_NAMES.forestry, upgrades: [
-  up('keen_edge', 'Keen Edge', 3, eff('forestryChancePct', 1.5, 1, ' points', 'points', 'chop chance'), 'A finer edge on every swing.'),
-  up('swift_felling', 'Swift Felling', 3, eff('forestrySpeedPct', 1, 1, '%', 'points', 'faster Forestry swings'), 'Shorter, surer strokes.'),
+  up('keen_edge', 'Keen Edge', 3, eff('forestryChancePct', 1.5, 1, ' points', 'points', 'chop chance'), 'A finer edge on every swing. Counts on top of the chop-chance caps.'),
+  up('swift_felling', 'Swift Felling', 3, eff('forestryChancePct', 1, 1, ' points', 'points', 'chop chance'), 'Shorter, surer strokes. Counts on top of the chop-chance caps.'),
   up('bountiful_harvest', 'Bountiful Harvest', 3, eff('extraLogPct', 1, 1, '%', 'points', 'chance of an extra log'), 'Now and then a tree gives more.'),
-  up('timber_wisdom', 'Timber Wisdom', 5, eff('forestryXpPct', 1, 1, '%', 'points', 'Forestry XP'), 'What the forest teaches stays taught.'),
+  up('timber_wisdom', 'Timber Wisdom', 5, eff('forestryXpPct', 0.4, 1, '%', 'points', 'Forestry XP'), 'What the forest teaches stays taught.'),
   up('nest_seeker', 'Nest Seeker', 5, eff('nestPct', 4, 1, '%', 'relative', 'Runic Nest discovery chance'), 'You know where the nests hide.'),
   up('felling_awareness', 'Felling Awareness', 3, eff('fellingMult', 0.04, 100, '%', 'relative', 'Felling Focus frequency'), 'The rhythm of the wood comes to you sooner.'),
   up('focused_precision', 'Focused Precision', 3, eff('focusXpPct', 3, 1, '%', 'relative', 'Felling Focus reward XP'), 'A seized Focus teaches more.'),
   up('vine_specialist', 'Vine Specialist', 5, eff('vineXpPct', 1.5, 1, '%', 'points', 'XP from vines'), 'Vines hold no secrets from you.'),
   up('canopy_forager', 'Canopy Forager', 5, eff('vineNestPct', 4, 1, '%', 'relative', 'vine Runic Nest chance'), 'High in the canopy the nests are plentiful.'),
-  up('ancient_endurance', 'Ancient Endurance', 3, eff('groveWindowPct', 5, 1, '%', 'relative', 'longer grove harvesting'), 'Each grove tree lasts longer under your axe.'),
-  up('grove_renewal', 'Grove Renewal', 3, eff('groveRegrowPct', 3, 1, '%', 'points', 'faster grove regeneration'), 'The groves heal in your wake.'),
+  up('ancient_bounty', 'Ancient Bounty', 3, eff('groveExtraLogPct', 1, 1, '%', 'points', 'chance of an extra log from ancient grove trees'), 'The old trees give a little more.'),
+  up('grove_wisdom', 'Grove Wisdom', 3, eff('groveXpPct', 1, 1, '%', 'points', 'XP from ancient grove trees'), 'Every ancient tree has something to teach.'),
   up('heartwood_instinct', 'Heartwood Instinct', 5, eff('heartwoodPct', 4, 1, '%', 'relative', 'Heartwood discovery chance'), 'You can feel where the heart of the tree lies.'),
 ] };
 
 export const SHOPS: ShopDefinition[] = [FORESTERS_LODGE];
+/** Upgrades taken out of a shop: a save that bought ranks in one gets every token back (engine/game.ts deserialize). Id → cost of each rank. */
+export const RETIRED_UPGRADES: Record<string, number[]> = { ancient_endurance: [1, 3, 6], grove_renewal: [1, 3, 6] };
 export const shopOf = (skill: string) => SHOPS.find(s => s.skill === skill);
 export const UPGRADES: Record<string, UpgradeDefinition & { skill: SkillId }> = {};
 for (const sh of SHOPS) for (const u of sh.upgrades) { if (u.max < 1 || u.max > MAX_RANKS || !RANK_COSTS[u.max]) throw new Error('upgrade ' + u.id + ' has an unsupported max rank'); UPGRADES[u.id] = { ...u, skill: sh.skill }; }

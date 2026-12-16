@@ -49,12 +49,14 @@ export const treeConstant = (pi: number, refPower: number, reqLevel: number) => 
 export const rawChance = (c: number, pi: number, power: number, level: number) => pi * softCeiling(c * toolFactor(power) * levelFactor(level) / pi);
 /** The split cap on the chop-chance bonus (percent). Everything except a tempered hatchet (gathering, Forestry and skilling speed, the Timber Lodge,
  *  Honed, Sure Grip) is the pool and is capped at `chanceBonusCap − temper.chancePct` (56); a tempered hatchet adds its own points on top, at most
- *  `temper.chancePct` (4), so the total never passes `chanceBonusCap` (60) and tempering is worth its 4 points even with a full pool.
+ *  `temper.chancePct` (4), so the two never pass `chanceBonusCap` (60) and tempering is worth its 4 points even with a full pool.
+ *  Permanent points (`forestryChancePct`: Keen Edge, at most 4.5, and Swift Felling, at most 3, in the Forester's Lodge) are added after both,
+ *  outside every cap, so a bought rank always counts. The largest total is 56 + 4 + 7.5 = 67.5.
  *  The runtime, the UI and tools/balance/forestry.ts all go through this one function. */
 export const poolCap = () => FORESTRY.chanceBonusCap - FORESTRY.temper.chancePct;
-export const bonusTotal = (poolPct: number, toolPct = 0) => Math.min(poolCap(), Math.max(0, poolPct)) + Math.min(FORESTRY.temper.chancePct, Math.max(0, toolPct));
-/** Chance per attempt with the pool bonus and the equipped hatchet's tempering points (percent), through the split cap. */
-export const effectiveChance = (q: number, poolPct: number, toolPct = 0) => Math.min(FORESTRY.maxChance, q * (1 + bonusTotal(poolPct, toolPct) / 100));
+export const bonusTotal = (poolPct: number, toolPct = 0, permPct = 0) => Math.min(poolCap(), Math.max(0, poolPct)) + Math.min(FORESTRY.temper.chancePct, Math.max(0, toolPct)) + Math.max(0, permPct);
+/** Chance per attempt with the pool bonus, the equipped hatchet's tempering points and the permanent Lodge points (percent), through the split cap. */
+export const effectiveChance = (q: number, poolPct: number, toolPct = 0, permPct = 0) => Math.min(FORESTRY.maxChance, q * (1 + bonusTotal(poolPct, toolPct, permPct) / 100));
 /** Chance while a Felling Focus runs. */
 export const focusChance = (p: number) => Math.min(FORESTRY.maxChance, p * FORESTRY.focus.mult);
 /** Swings that land inside one Felling Focus window: the first is one attempt after the roll that started it. */

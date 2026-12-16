@@ -152,7 +152,7 @@ tab slept more than 30 seconds it calls `simulateOffline()` instead.
   curve is tuned on that. Felling Focus and Vein Surges (`seizeSurge` in `engine/skilling.ts`) are the only active
   procs. `deserialize()` strips `trainingMode`/`flow`/`inTheZone`/sunk stats and refunds Runic Catalysts at
   `CATALYST_REFUND` GC each. Do not reintroduce a mode switcher.
-- **Forestry.** Felling Focus is rolled per swing (`perSwing` in `data/opportunities.ts`, `rollOpportunity` in `engine/skilling.ts`); its 1/35 chance is derived by `tools/balance/forestry.ts`. Change it only with the calculator. The chop-chance bonus has a split cap: pool at most 56, a tempered hatchet adds its 4, total 60 (`bonusTotal`/`effectiveChance` in `data/forestry.ts`, the only place the rule lives). Details in `docs/FORESTRY.md`.
+- **Forestry.** Felling Focus is rolled per swing (`perSwing` in `data/opportunities.ts`, `rollOpportunity` in `engine/skilling.ts`); its 1/35 chance is derived by `tools/balance/forestry.ts`. Change it only with the calculator. The chop-chance bonus has a split cap: pool at most 56, a tempered hatchet adds its 4 (60), and the Lodge's permanent points (Keen Edge, Swift Felling: `forestryChancePct`, up to 7.5) are added after both caps (`bonusTotal`/`effectiveChance` in `data/forestry.ts`, the only place the rule lives). Removed Lodge upgrades go in `RETIRED_UPGRADES` and are refunded on load. Details in `docs/FORESTRY.md`.
 - **Running task UI.** The sticky top bar (`rBanner`) is the only progress bar and Stop for a skill task; the running
   card gets `.act.on` and a "Running" badge. Do not add a second status card in `#r-live`.
 - All percentage bonuses are **additive** with each other (`xpMultiplier` and `xpFactor` in `core.ts`).
