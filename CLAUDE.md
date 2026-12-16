@@ -189,6 +189,28 @@ runs the same `tick()`. Tokens are not items: no sale, purchase or crafting. Sho
 `shopMods`), purchases in `buyUpgrade` (atomic, validated, no respec); ranks are `S.shop[upgradeId]`, and `collectMods` adds `shopMods`.
 Forestry's Forester's Lodge and Quarrying's Stonewright's Hall exist; a skill with a shop has no 25/50/75 milestones (`SHOP_SKILLS`). Other skills add a catalog, not code.
 
+**Gathering enhancement systems (design direction, 16 Dec 2026; provisional, nothing implemented beyond tempering).** Each gathering
+skill gets its own way to enhance its equipment, separate from its 12-upgrade Runic Token shop. Only the two metal tools are tempered:
+
+| Skill | Enhancement | Status |
+| --- | --- | --- |
+| Forestry (hatchets) | Heartwood tempering | Live (`FORESTRY.temper`) |
+| Quarrying (pickaxes) | Heartwood tempering | Live (`QUARRY.temper`) |
+| Angling | Tackle Rigging: upgrade rods, harpoons and tackle with rare fishing materials | Provisional |
+| Farming | Soil Cultivation: permanently improve crop plots with rare harvest materials | Provisional |
+| Leyweaving (Divination) | Focus Attunement: enhance magical focuses with resonance materials | Provisional |
+| Relic Lore (Archaeology) | Restoration Expertise: better preservation, restoration and discoveries | Provisional |
+| Beastcraft (Hunter) | Trap Imbuement: enhance traps and tracking gear with rare creature materials | Provisional |
+
+Rules for every redesign that adds one:
+
+- Each skill has its own identity and its own rare enhancement materials; do not extend Heartwood tempering to other skills.
+- Enhancements must help idle and offline play, not only active play.
+- Keep them separate from the 12 permanent shop upgrades: no shared currency, keys or catalog.
+- Enhancements are crafted with the appropriate Artisan skill.
+- Reward min/max players without slowing casual idle progression.
+- Exact bonuses, costs and drop rates are decided, with a calculator, during that skill's redesign.
+
 ## 7. Saves and migration
 
 `serialize(s)` is `JSON.stringify`. `deserialize(json)` in `engine/game.ts` starts from `newPlayer()` and copies each
