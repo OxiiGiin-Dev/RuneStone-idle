@@ -1,0 +1,56 @@
+{
+  "shops": [
+    {
+      "id": "foresters_lodge",
+      "name": "Forester's Lodge",
+      "skill": "forestry",
+      "currency": "runicTokens",
+      "upgrades": []
+    },
+    {
+      "id": "stonewrights_hall",
+      "name": "Stonewright's Hall",
+      "skill": "quarrying",
+      "currency": "runicTokens",
+      "upgrades": []
+    },
+    {
+      "id": "tidekeepers_guild",
+      "name": "Tidekeeper's Guild",
+      "skill": "angling",
+      "currency": "runicTokens",
+      "upgrades": []
+    },
+    {
+      "id": "harvesters_hall",
+      "name": "Harvesters' Hall",
+      "skill": "farming",
+      "currency": "runicTokens",
+      "upgrades": []
+    },
+    {
+      "id": "hunters_enclave",
+      "name": "Hunter's Enclave",
+      "skill": "beastcraft",
+      "currency": "runicTokens",
+      "upgrades": []
+    },
+    {
+      "id": "leykeepers_sanctuary",
+      "name": "Leykeeper's Sanctuary",
+      "skill": "leyweaving",
+      "currency": "runicTokens",
+      "upgrades": []
+    },
+    {
+      "id": "antiquarians_society",
+      "name": "Antiquarian's Society",
+      "skill": "relicLore",
+      "currency": "runicTokens",
+      "upgrades": []
+    }
+  ],
+  "exchange": {
+    "stock": []
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "resources": [
+    {
+      "id": "tree_ash",
+      "name": "Ash",
+      "skill": "forestry",
+      "group": "Trees",
+      "level": 1,
+      "toolType": "hatchet",
+      "durability": 500,
+      "hardness": 0,
+      "xp": 25,
+      "baseTicks": 4,
+      "drops": [
+        {
+          "item": "ash_log",
+          "qty": 1
+        }
+      ],
+      "icon": "tree",
+      "tint": "#C8B98A",
+      "provisional": true
+    }
+  ]
+}

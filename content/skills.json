@@ -1,0 +1,322 @@
+{
+  "categories": [
+    {
+      "id": "gathering",
+      "name": "Gathering"
+    },
+    {
+      "id": "artisan",
+      "name": "Artisan"
+    },
+    {
+      "id": "combat",
+      "name": "Combat"
+    },
+    {
+      "id": "support",
+      "name": "Support"
+    },
+    {
+      "id": "elite",
+      "name": "Elite"
+    }
+  ],
+  "skills": [
+    {
+      "id": "vanguard",
+      "name": "Vanguard",
+      "mirrors": "Attack",
+      "category": "combat",
+      "icon": "sword",
+      "color": "#E5484D",
+      "blurb": "Melee accuracy.",
+      "status": "planned"
+    },
+    {
+      "id": "might",
+      "name": "Might",
+      "mirrors": "Strength",
+      "category": "combat",
+      "icon": "chevrons",
+      "color": "#F2994A",
+      "blurb": "Melee power.",
+      "status": "planned"
+    },
+    {
+      "id": "bulwark",
+      "name": "Bulwark",
+      "mirrors": "Defence",
+      "category": "combat",
+      "icon": "shield",
+      "color": "#5B8DEF",
+      "blurb": "Armour and the right to wear heavier armour.",
+      "status": "planned"
+    },
+    {
+      "id": "vitality",
+      "name": "Vitality",
+      "mirrors": "Constitution",
+      "category": "combat",
+      "icon": "heart",
+      "color": "#EB5757",
+      "blurb": "Life points.",
+      "status": "planned",
+      "startLevel": 10
+    },
+    {
+      "id": "marksmanship",
+      "name": "Marksmanship",
+      "mirrors": "Ranged",
+      "category": "combat",
+      "icon": "target",
+      "color": "#6FCF97",
+      "blurb": "Bows and arrows.",
+      "status": "planned"
+    },
+    {
+      "id": "arcana",
+      "name": "Arcana",
+      "mirrors": "Magic",
+      "category": "combat",
+      "icon": "sparkles",
+      "color": "#38BDF8",
+      "blurb": "Staves and spells.",
+      "status": "planned"
+    },
+    {
+      "id": "devotion",
+      "name": "Devotion",
+      "mirrors": "Prayer",
+      "category": "combat",
+      "icon": "sparkles",
+      "color": "#F5E6A8",
+      "blurb": "Prayers and the bones that feed them.",
+      "status": "planned"
+    },
+    {
+      "id": "soulbinding",
+      "name": "Soulbinding",
+      "mirrors": "Summoning",
+      "category": "combat",
+      "icon": "paw",
+      "color": "#56CFE1",
+      "blurb": "Bind familiars to fight and work beside you.",
+      "status": "planned"
+    },
+    {
+      "id": "gravebinding",
+      "name": "Gravebinding",
+      "mirrors": "Necromancy",
+      "category": "combat",
+      "icon": "skull",
+      "color": "#9D8DF1",
+      "blurb": "Raise and command the restless dead.",
+      "status": "planned"
+    },
+    {
+      "id": "forestry",
+      "name": "Forestry",
+      "mirrors": "Woodcutting",
+      "category": "gathering",
+      "icon": "axe",
+      "color": "#7FB069",
+      "blurb": "Fell timber across the realm with ever stronger hatchets.",
+      "status": "preview"
+    },
+    {
+      "id": "quarrying",
+      "name": "Quarrying",
+      "mirrors": "Mining",
+      "category": "gathering",
+      "icon": "pickaxe",
+      "color": "#B08968",
+      "blurb": "Break rock and ore with your pickaxe.",
+      "status": "planned"
+    },
+    {
+      "id": "angling",
+      "name": "Angling",
+      "mirrors": "Fishing",
+      "category": "gathering",
+      "icon": "fish",
+      "color": "#5FA8D3",
+      "blurb": "Net, bait, lure, cage and harpoon your catch.",
+      "status": "planned"
+    },
+    {
+      "id": "farming",
+      "name": "Farming",
+      "mirrors": "Farming",
+      "category": "gathering",
+      "icon": "leaf",
+      "color": "#8FD694",
+      "blurb": "Plant seeds in your patches and harvest them as they grow.",
+      "status": "planned"
+    },
+    {
+      "id": "beastcraft",
+      "name": "Beastcraft",
+      "mirrors": "Hunter",
+      "category": "gathering",
+      "icon": "paw",
+      "color": "#C9A27E",
+      "blurb": "Track, snare and trap the creatures of the wilds.",
+      "status": "planned"
+    },
+    {
+      "id": "leyweaving",
+      "name": "Leyweaving",
+      "mirrors": "Divination",
+      "category": "gathering",
+      "icon": "sparkles",
+      "color": "#7FE3C4",
+      "blurb": "Harvest wisps for memories and ley energy.",
+      "status": "planned"
+    },
+    {
+      "id": "relicLore",
+      "name": "Relic Lore",
+      "mirrors": "Archaeology",
+      "category": "gathering",
+      "icon": "landmark",
+      "color": "#D4AF37",
+      "blurb": "Excavate ruins and restore what you find.",
+      "status": "planned"
+    },
+    {
+      "id": "forging",
+      "name": "Forging",
+      "mirrors": "Smithing",
+      "category": "artisan",
+      "icon": "hammer",
+      "color": "#C7D0D9",
+      "blurb": "Smelt bars and forge tools, weapons and armour.",
+      "status": "planned"
+    },
+    {
+      "id": "artificing",
+      "name": "Artificing",
+      "mirrors": "Crafting",
+      "category": "artisan",
+      "icon": "gem",
+      "color": "#D9A566",
+      "blurb": "Work cloth, leather, gems and glass.",
+      "status": "planned"
+    },
+    {
+      "id": "bowcraft",
+      "name": "Bowcraft",
+      "mirrors": "Fletching",
+      "category": "artisan",
+      "icon": "bow",
+      "color": "#C8B98A",
+      "blurb": "Carve bows, staves and arrows.",
+      "status": "planned"
+    },
+    {
+      "id": "pyromancy",
+      "name": "Pyromancy",
+      "mirrors": "Firemaking",
+      "category": "artisan",
+      "icon": "flame",
+      "color": "#F28C38",
+      "blurb": "Feed the hearth.",
+      "status": "planned"
+    },
+    {
+      "id": "provisioning",
+      "name": "Provisioning",
+      "mirrors": "Cooking",
+      "category": "artisan",
+      "icon": "pot",
+      "color": "#E07A5F",
+      "blurb": "Cook your catch and harvest into food.",
+      "status": "planned"
+    },
+    {
+      "id": "apothecary",
+      "name": "Apothecary",
+      "mirrors": "Herblore",
+      "category": "artisan",
+      "icon": "flask",
+      "color": "#6FCF97",
+      "blurb": "Brew potions from your herbs.",
+      "status": "planned"
+    },
+    {
+      "id": "runecrafting",
+      "name": "Runecrafting",
+      "mirrors": "Runecrafting",
+      "category": "artisan",
+      "icon": "rune",
+      "color": "#9D8DF1",
+      "blurb": "Imbue runestones at the altars.",
+      "status": "planned"
+    },
+    {
+      "id": "homesteading",
+      "name": "Homesteading",
+      "mirrors": "Construction",
+      "category": "artisan",
+      "icon": "landmark",
+      "color": "#B08D57",
+      "blurb": "Build your stronghold and its workshops.",
+      "status": "planned"
+    },
+    {
+      "id": "wayfaring",
+      "name": "Wayfaring",
+      "mirrors": "Agility",
+      "category": "support",
+      "icon": "chevrons",
+      "color": "#56CFE1",
+      "blurb": "Run the courses and shortcuts of the realm.",
+      "status": "planned"
+    },
+    {
+      "id": "shadowcraft",
+      "name": "Shadowcraft",
+      "mirrors": "Thieving",
+      "category": "support",
+      "icon": "skull",
+      "color": "#6F7FA8",
+      "blurb": "Pickpockets, stalls and safes.",
+      "status": "planned"
+    },
+    {
+      "id": "bounty",
+      "name": "Bounty Hunting",
+      "mirrors": "Slayer",
+      "category": "support",
+      "icon": "skull",
+      "color": "#B48EAD",
+      "blurb": "Take contracts from the Bounty Board.",
+      "status": "planned"
+    },
+    {
+      "id": "delving",
+      "name": "Delving",
+      "mirrors": "Dungeoneering",
+      "category": "support",
+      "icon": "landmark",
+      "color": "#7A6FF0",
+      "blurb": "Descend into shifting dungeons.",
+      "status": "planned"
+    },
+    {
+      "id": "aethertech",
+      "name": "Aethertech",
+      "mirrors": "Invention",
+      "category": "elite",
+      "icon": "cog",
+      "color": "#F4D35E",
+      "blurb": "Break items into components and build gizmos.",
+      "status": "planned",
+      "unlock": {
+        "forging": 60,
+        "artificing": 60,
+        "runecrafting": 60
+      }
+    }
+  ]
+}

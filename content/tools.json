@@ -1,0 +1,179 @@
+{
+  "tools": [
+    {
+      "id": "bronze_hatchet",
+      "skill": "forestry",
+      "type": "hatchet",
+      "tier": 1,
+      "requiredLevel": 1,
+      "stats": {
+        "power": 100,
+        "speed": 0,
+        "critChance": 2,
+        "penetration": 0,
+        "efficiency": 0,
+        "handling": 50
+      },
+      "starter": true,
+      "provisional": true
+    },
+    {
+      "id": "iron_hatchet",
+      "skill": "forestry",
+      "type": "hatchet",
+      "tier": 2,
+      "requiredLevel": 10,
+      "stats": {
+        "power": 160,
+        "speed": 1,
+        "critChance": 2.5,
+        "penetration": 5,
+        "efficiency": 1,
+        "handling": 54
+      },
+      "starter": false,
+      "provisional": true
+    },
+    {
+      "id": "steel_hatchet",
+      "skill": "forestry",
+      "type": "hatchet",
+      "tier": 3,
+      "requiredLevel": 20,
+      "stats": {
+        "power": 220,
+        "speed": 2,
+        "critChance": 3,
+        "penetration": 10,
+        "efficiency": 2,
+        "handling": 58
+      },
+      "starter": false,
+      "provisional": true
+    },
+    {
+      "id": "mithryl_hatchet",
+      "skill": "forestry",
+      "type": "hatchet",
+      "tier": 4,
+      "requiredLevel": 30,
+      "stats": {
+        "power": 280,
+        "speed": 3,
+        "critChance": 3.5,
+        "penetration": 15,
+        "efficiency": 3,
+        "handling": 62
+      },
+      "starter": false,
+      "provisional": true
+    },
+    {
+      "id": "adamantite_hatchet",
+      "skill": "forestry",
+      "type": "hatchet",
+      "tier": 5,
+      "requiredLevel": 40,
+      "stats": {
+        "power": 340,
+        "speed": 4,
+        "critChance": 4,
+        "penetration": 20,
+        "efficiency": 4,
+        "handling": 66
+      },
+      "starter": false,
+      "provisional": true
+    },
+    {
+      "id": "cobalt_hatchet",
+      "skill": "forestry",
+      "type": "hatchet",
+      "tier": 6,
+      "requiredLevel": 50,
+      "stats": {
+        "power": 400,
+        "speed": 5,
+        "critChance": 4.5,
+        "penetration": 25,
+        "efficiency": 5,
+        "handling": 70
+      },
+      "enhancement": "tempering",
+      "starter": false,
+      "provisional": true
+    },
+    {
+      "id": "runesteel_hatchet",
+      "skill": "forestry",
+      "type": "hatchet",
+      "tier": 7,
+      "requiredLevel": 60,
+      "stats": {
+        "power": 460,
+        "speed": 6,
+        "critChance": 5,
+        "penetration": 30,
+        "efficiency": 6,
+        "handling": 74
+      },
+      "enhancement": "tempering",
+      "starter": false,
+      "provisional": true
+    },
+    {
+      "id": "aetherium_hatchet",
+      "skill": "forestry",
+      "type": "hatchet",
+      "tier": 8,
+      "requiredLevel": 70,
+      "stats": {
+        "power": 520,
+        "speed": 7,
+        "critChance": 5.5,
+        "penetration": 35,
+        "efficiency": 7,
+        "handling": 78
+      },
+      "enhancement": "tempering",
+      "starter": false,
+      "provisional": true
+    },
+    {
+      "id": "sunforged_hatchet",
+      "skill": "forestry",
+      "type": "hatchet",
+      "tier": 9,
+      "requiredLevel": 80,
+      "stats": {
+        "power": 580,
+        "speed": 8,
+        "critChance": 6,
+        "penetration": 40,
+        "efficiency": 8,
+        "handling": 82
+      },
+      "enhancement": "tempering",
+      "starter": false,
+      "provisional": true
+    },
+    {
+      "id": "aetherite_hatchet",
+      "skill": "forestry",
+      "type": "hatchet",
+      "tier": 10,
+      "requiredLevel": 90,
+      "stats": {
+        "power": 640,
+        "speed": 10,
+        "critChance": 7,
+        "penetration": 50,
+        "efficiency": 10,
+        "handling": 88
+      },
+      "enhancement": "tempering",
+      "starter": false,
+      "provisional": true
+    }
+  ]
+}

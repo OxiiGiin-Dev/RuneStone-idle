@@ -1,0 +1,240 @@
+{
+  "recipes": [
+    {
+      "id": "forge_bronze_hatchet",
+      "skill": "forging",
+      "group": "Tools",
+      "station": "anvil",
+      "level": 2,
+      "inputs": [
+        {
+          "item": "bronze_bar",
+          "qty": 1
+        }
+      ],
+      "outputs": [
+        {
+          "item": "bronze_hatchet",
+          "qty": 1
+        }
+      ],
+      "xp": 0,
+      "ticks": 4,
+      "provisional": true
+    },
+    {
+      "id": "forge_iron_hatchet",
+      "skill": "forging",
+      "group": "Tools",
+      "station": "anvil",
+      "level": 13,
+      "inputs": [
+        {
+          "item": "iron_bar",
+          "qty": 1
+        }
+      ],
+      "outputs": [
+        {
+          "item": "iron_hatchet",
+          "qty": 1
+        }
+      ],
+      "xp": 0,
+      "ticks": 4,
+      "provisional": true
+    },
+    {
+      "id": "forge_steel_hatchet",
+      "skill": "forging",
+      "group": "Tools",
+      "station": "anvil",
+      "level": 23,
+      "inputs": [
+        {
+          "item": "steel_bar",
+          "qty": 1
+        }
+      ],
+      "outputs": [
+        {
+          "item": "steel_hatchet",
+          "qty": 1
+        }
+      ],
+      "xp": 0,
+      "ticks": 4,
+      "provisional": true
+    },
+    {
+      "id": "forge_mithryl_hatchet",
+      "skill": "forging",
+      "group": "Tools",
+      "station": "anvil",
+      "level": 35,
+      "inputs": [
+        {
+          "item": "mithryl_bar",
+          "qty": 1
+        }
+      ],
+      "outputs": [
+        {
+          "item": "mithryl_hatchet",
+          "qty": 1
+        }
+      ],
+      "xp": 0,
+      "ticks": 4,
+      "provisional": true
+    },
+    {
+      "id": "forge_adamantite_hatchet",
+      "skill": "forging",
+      "group": "Tools",
+      "station": "anvil",
+      "level": 45,
+      "inputs": [
+        {
+          "item": "adamantite_bar",
+          "qty": 1
+        }
+      ],
+      "outputs": [
+        {
+          "item": "adamantite_hatchet",
+          "qty": 1
+        }
+      ],
+      "xp": 0,
+      "ticks": 4,
+      "provisional": true
+    },
+    {
+      "id": "forge_cobalt_hatchet",
+      "skill": "forging",
+      "group": "Tools",
+      "station": "anvil",
+      "level": 55,
+      "inputs": [
+        {
+          "item": "cobalt_bar",
+          "qty": 1
+        }
+      ],
+      "outputs": [
+        {
+          "item": "cobalt_hatchet",
+          "qty": 1
+        }
+      ],
+      "xp": 0,
+      "ticks": 4,
+      "provisional": true
+    },
+    {
+      "id": "forge_runesteel_hatchet",
+      "skill": "forging",
+      "group": "Tools",
+      "station": "anvil",
+      "level": 65,
+      "inputs": [
+        {
+          "item": "runesteel_bar",
+          "qty": 1
+        }
+      ],
+      "outputs": [
+        {
+          "item": "runesteel_hatchet",
+          "qty": 1
+        }
+      ],
+      "xp": 0,
+      "ticks": 4,
+      "provisional": true
+    },
+    {
+      "id": "forge_aetherium_hatchet",
+      "skill": "forging",
+      "group": "Tools",
+      "station": "anvil",
+      "level": 79,
+      "inputs": [
+        {
+          "item": "aetherium_bar",
+          "qty": 1
+        }
+      ],
+      "outputs": [
+        {
+          "item": "aetherium_hatchet",
+          "qty": 1
+        }
+      ],
+      "xp": 0,
+      "ticks": 4,
+      "provisional": true
+    },
+    {
+      "id": "forge_sunforged_hatchet",
+      "skill": "forging",
+      "group": "Tools",
+      "station": "anvil",
+      "level": 89,
+      "inputs": [
+        {
+          "item": "sunforged_bar",
+          "qty": 1
+        }
+      ],
+      "outputs": [
+        {
+          "item": "sunforged_hatchet",
+          "qty": 1
+        }
+      ],
+      "xp": 0,
+      "ticks": 4,
+      "provisional": true
+    },
+    {
+      "id": "forge_aetherite_hatchet",
+      "skill": "forging",
+      "group": "Tools",
+      "station": "anvil",
+      "level": 96,
+      "inputs": [
+        {
+          "item": "aetherite_bar",
+          "qty": 1
+        }
+      ],
+      "outputs": [
+        {
+          "item": "aetherite_hatchet",
+          "qty": 1
+        }
+      ],
+      "xp": 0,
+      "ticks": 4,
+      "provisional": true
+    }
+  ],
+  "stations": [
+    {
+      "id": "anvil",
+      "name": "Anvil",
+      "skills": [
+        "forging"
+      ]
+    },
+    {
+      "id": "furnace",
+      "name": "Furnace",
+      "skills": [
+        "forging"
+      ]
+    }
+  ]
+}

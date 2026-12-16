@@ -2,8 +2,8 @@
 import path from 'node:path';
 
 const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.json': 'application/manifest+json', '.png': 'image/png', '.svg': 'image/svg+xml', '.js': 'text/javascript' };
-export function serve(port = Number(process.env.PORT ?? 4173), hostname = process.env.HOST ?? '0.0.0.0') {
-  const dist = path.resolve(import.meta.dir, '../dist');
+export function serve(port = Number(process.env.PORT ?? 4173), hostname = process.env.HOST ?? '0.0.0.0', folder = 'dist') {
+  const dist = path.resolve(import.meta.dir, '..', folder);
   return Bun.serve({ port, hostname, async fetch(req) {
     const rel = decodeURIComponent(new URL(req.url).pathname).replace(/\/$/, '/index.html');
     const file = path.join(dist, path.normalize(rel));

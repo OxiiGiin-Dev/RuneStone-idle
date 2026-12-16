@@ -1,0 +1,83 @@
+{
+  "_doc": "Global rules. Every number the engine uses that is not a property of one item, resource or recipe lives here. See docs/GATHERING.md and docs/BALANCE.md.",
+  "tickMs": 600,
+  "xp": {
+    "maxLevel": 99,
+    "maxVirtualLevel": 120,
+    "curve": "rs3"
+  },
+  "offline": {
+    "capHours": 12,
+    "minAwaySeconds": 30
+  },
+  "toolStats": {
+    "power": {
+      "unit": "progress points per action",
+      "min": 0,
+      "max": 5000
+    },
+    "speed": {
+      "unit": "% faster actions (additive)",
+      "min": 0,
+      "max": 100
+    },
+    "critChance": {
+      "unit": "% chance per action",
+      "min": 0,
+      "max": 100
+    },
+    "penetration": {
+      "unit": "hardness points ignored",
+      "min": 0,
+      "max": 1000
+    },
+    "efficiency": {
+      "unit": "% chance of one extra unit per unit",
+      "min": 0,
+      "max": 100
+    },
+    "handling": {
+      "unit": "% of excess progress carried into the next unit",
+      "min": 0,
+      "max": 100
+    }
+  },
+  "gathering": {
+    "defaults": {
+      "critMultiplier": 2,
+      "carryover": "handling",
+      "maxUnitsPerAction": 1,
+      "speedCapPct": 100,
+      "chanceCapPct": 95,
+      "efficiencyPaysXp": false,
+      "bareHandsPower": 100
+    },
+    "skills": {
+      "forestry": {
+        "toolType": "hatchet"
+      }
+    }
+  },
+  "modifiers": {
+    "_doc": "Stacking: tool base + enhancement + sum of additive bonuses (capped by pool if set) + shop points, then clamped by the stat's min/max. See docs/BALANCE.md.",
+    "pools": {}
+  },
+  "economy": {
+    "currency": "gc",
+    "sellRate": 1,
+    "buyMarkup": 1.3,
+    "craftMarkup": 1.06,
+    "startingGc": 25
+  },
+  "runicTokens": {
+    "_doc": "V1's approved universal rate: about one token per two hours of training.",
+    "rollEveryTicks": 100,
+    "chancePerRoll": 0.008298707361124036
+  },
+  "starterKit": {
+    "items": [],
+    "toolbelt": [
+      "bronze_hatchet"
+    ]
+  }
+}

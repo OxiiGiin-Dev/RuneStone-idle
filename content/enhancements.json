@@ -1,0 +1,77 @@
+{
+  "enhancements": [
+    {
+      "id": "tempering",
+      "name": "Hatchet and Pickaxe Tempering",
+      "skills": [
+        "forestry",
+        "quarrying"
+      ],
+      "appliesTo": [
+        "hatchet",
+        "pickaxe"
+      ],
+      "status": "planned"
+    },
+    {
+      "id": "tackle_rigging",
+      "name": "Tackle Rigging",
+      "skills": [
+        "angling"
+      ],
+      "appliesTo": [
+        "fishingNet",
+        "fishingRod",
+        "flyRod",
+        "crabCage",
+        "harpoon"
+      ],
+      "status": "planned"
+    },
+    {
+      "id": "soil_cultivation",
+      "name": "Soil Cultivation",
+      "skills": [
+        "farming"
+      ],
+      "appliesTo": [
+        "patch"
+      ],
+      "status": "planned"
+    },
+    {
+      "id": "trap_imbuement",
+      "name": "Trap Imbuement",
+      "skills": [
+        "beastcraft"
+      ],
+      "appliesTo": [
+        "trap"
+      ],
+      "status": "planned"
+    },
+    {
+      "id": "focus_attunement",
+      "name": "Focus Attunement",
+      "skills": [
+        "leyweaving"
+      ],
+      "appliesTo": [
+        "player"
+      ],
+      "status": "planned"
+    },
+    {
+      "id": "restoration_expertise",
+      "name": "Restoration Expertise",
+      "skills": [
+        "relicLore"
+      ],
+      "appliesTo": [
+        "player"
+      ],
+      "status": "planned"
+    }
+  ],
+  "skillcapes": []
+}
