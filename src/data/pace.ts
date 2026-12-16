@@ -33,7 +33,7 @@ export const FAMILY: Record<string, [PaceKind, number]> = {
   'pyromancy:burn': ['artisan', 1], 'pyromancy:Compost': ['artisan', 0.5],
   'forging:Smelt': ['artisan', 0.6], 'forging:Blades': ['artisan', 0.95], 'forging:Armour': ['artisan', 0.95], 'forging:Tools': ['artisan', 0.95], 'forging:Tempering': ['artisan', 0.8],
   'artificing:Arrows': ['artisan', 1], 'artificing:Bows': ['artisan', 1], 'artificing:Tackle': ['artisan', 1], 'artificing:Staves': ['artisan', 1],
-  'artificing:Hide': ['artisan', 1], 'artificing:Robes': ['artisan', 1], 'artificing:Jewellery': ['artisan', 1.2], 'artificing:Glassblowing': ['artisan', 0.7],
+  'artificing:Hide': ['artisan', 1], 'artificing:Robes': ['artisan', 1], 'artificing:Jewellery': ['artisan', 1.2], 'artificing:Glassblowing': ['artisan', 0.7], 'artificing:Rigging': ['artisan', 0.7],
   // One potion is a wash (1 tick), an infusion (2) and a mix (3): together they average the artisan curve, with the finished potion paying most.
   'apothecary:Wash': ['artisan', 0.5], 'apothecary:Infuse': ['artisan', 0.8], 'apothecary:Mix': ['artisan', 1.3],
   'provisioning:cook': ['artisan', 0.8], 'provisioning:Feasts': ['artisan', 0.95],   // a seasoned cook no longer burns, and cooks beside a hearth

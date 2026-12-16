@@ -71,8 +71,8 @@ function effects(it: ItemDefinition): string[] {
     fx.push(users.length ? `<b>Rune</b> spent by ${users.slice(0, 3).map(u => u.name).join(', ')}${users.length > 3 ? ` and ${users.length - 3} more` : ''}` : '<b>Rune</b> used in runic crafting');
   }
   if (it.charge) fx.push(`<b>Charge Cell</b>: +${fmt(it.charge)} Aetheric Charge when loaded into the pack`);
-  if (it.bait) fx.push('<b>Bait</b>: ' + [it.bait.speedPct ? `+${it.bait.speedPct}% catch speed` : '', it.bait.doublePct ? `+${it.bait.doublePct}% double catch` : '', it.bait.rarePct ? `+${it.bait.rarePct}% rare finds` : ''].filter(Boolean).join(', ') + '. One is used per catch.');
-  if (it.tool) fx.push(`<b>Tier ${it.tier} ${it.tool.slot}</b> for ${SKILLS[it.tool.skill].name} ${it.tool.level}${it.tool.power ? ` · power ${fmt(it.tool.power)}` : ''}${it.tool.chancePct ? ` · +${it.tool.chancePct}% chop chance` : ''}${it.tool.doublePct ? ` · +${it.tool.doublePct}% double catch` : ''}${it.tool.batch ? ` · +${it.tool.batch} runestones per action` : ''}`);
+  if (it.bait) fx.push('<b>Bait</b>: ' + [it.bait.bitePct ? `+${it.bait.bitePct}% bite chance` : '', it.bait.extraPct ? `+${it.bait.extraPct}% extra fish` : '', it.bait.rareMult ? `rare finds ×${it.bait.rareMult}` : ''].filter(Boolean).join(', ') + '. One is used for each fish landed.');
+  if (it.tool) fx.push(`<b>Tier ${it.tier} ${it.tool.slot}</b> for ${SKILLS[it.tool.skill].name} ${it.tool.level}${it.tool.power ? ` · power ${fmt(it.tool.power)}` : ''}${it.tool.chancePct ? ` · +${it.tool.chancePct}% chop chance` : ''}${it.tool.batch ? ` · +${it.tool.batch} runestones per action` : ''}`);
   if (it.ward) fx.push('<b>Ward Scroll</b>: arm it for combat from the vault');
   if (it.summons) { const f = FAMILIARS[it.summons]; fx.push(`<b>Summons ${f.name}</b> (Soulbinding ${f.level}): ${f.desc}`); }
   if (it.open) fx.push(`<b>Container</b>: ${it.open.length} possible finds${it.openGc ? ` and ${fmt(it.openGc[0])}–${fmt(it.openGc[1])} GC` : ''}`);

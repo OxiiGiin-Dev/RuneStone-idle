@@ -4,6 +4,7 @@ import { ranchProc, ranchRare } from '../data/ranch';
 import { trailRare } from '../data/trails';
 import { scrimOn } from '../data/skyport';
 import { trailProgress } from './trails';
+import { activeRig, anglingRates, baitUseChance, castTick, findMult, isCast, seizeFrenzy } from './angling';
 import { ARTISAN_SKILLS, HAUL_MODES, PACED_SKILLS, SPEED } from '../data/pace';
 import { ACTIONS, BUFFS, ITEMS, METAL_LEVELS, RELIC_POWERS, SALVAGE_ODDS } from '../data/content';
 import { critChance, expectedResist, geodeWeights, GEODES, ownPick, penFactor, pickStats, QUARRY, resist, staminaEff } from '../data/quarrying';
@@ -34,7 +35,7 @@ export function actionSpeed(s: PlayerState, def: ActionDefinition, mods: Mods): 
   let sp = g ? clamp(g.base + over * g.perLevel + tier * g.perTier, g.base, g.max) : 1;
   if (def.mode === 'gather' || def.mode === 'excavate' || def.mode === 'forage') sp *= 1 + mods.gatherSpeedPct / 100;
   if (mods.skillSpeedPct && PACED_SKILLS.includes(def.skill)) sp *= 1 + mods.skillSpeedPct / 100;   // Artisan's Haste Tonic
-  if (def.skill === 'angling') sp *= 1 + (mods.anglingSpeedPct + (activeBait(s)?.speedPct ?? 0)) / 100;
+  if (def.skill === 'angling') sp *= 1 + mods.anglingSpeedPct / 100;
   else if (def.skill === 'forestry') sp *= 1 + mods.forestrySpeedPct / 100;
   else if (def.skill === 'quarrying') sp *= 1 + mods.quarryingSpeedPct / 100;
   else if (def.skill === 'forging') sp *= 1 + mods.forgingSpeedPct / 100;
@@ -55,23 +56,24 @@ export function burnChance(s: PlayerState, def: ActionDefinition, mods: Mods = c
 }
 
 /** Chance (0–1) of a second log, ore or fish. Angling adds tackle, bait and milestones. */
-export function doubleChance(s: PlayerState, def: ActionDefinition, mods: Mods = collectMods(s)): number {
+export function doubleChance(s: PlayerState, def: ActionDefinition, mods: Mods = collectMods(s), via: ActionDefinition = def): number {
   if (def.mode === 'craft') return ARTISAN_SKILLS.includes(def.skill) ? clamp(mods.doubleCraftPct / 100, 0, 1) : 0;   // Grandmaster Crafter Flask
   if (def.mode !== 'gather') return 0;
   let p = mods.doubleGatherPct;
   if (def.skill === 'quarrying') p += mods.extraOrePct;   // Ore Fortune and the cape: the same single extra-gather roll
   if (def.skill === 'forestry') return clamp(Math.min(FORESTRY.extraLogCap, p + mods.extraLogPct + (def.chop?.grove ? mods.groveExtraLogPct : 0)) / 100, 0, 1);   // Ancient Bounty: grove trees only, the same single roll and cap
-  if (def.skill === 'angling') p += (def.toolSlot && s.toolbelt[def.toolSlot] ? ITEMS[s.toolbelt[def.toolSlot]!].tool?.doublePct ?? 0 : 0) + mods.doubleCatchPct + (activeBait(s)?.doublePct ?? 0);
+  if (def.skill === 'angling') p += mods.doubleCatchPct + (activeBait(s)?.extraPct ?? 0) * (1 + (activeRig(s, via)?.data.mods.baitPotencyPct ?? 0) / 100);   // Silvered Spinner, scaled by a Baitkeeper Rig
   return clamp(p / 100, 0, 1);
 }
 /** Grove Wisdom: extra XP (as a fraction) from ancient grove trees, added to the skill's XP sum like any other XP percentage. */
 export const groveXp = (def: ActionDefinition, mods: Mods) => (def.chop?.grove ? mods.groveXpPct / 100 : 0);
 /** Multiplier on bonus-drop chances: rare catches when Angling, relic finds when excavating. */
 export const rareMult = (s: PlayerState, def: ActionDefinition, mods: Mods) =>
-  def.skill === 'angling' ? 1 + (mods.rareCatchPct + (activeBait(s)?.rarePct ?? 0)) / 100 : def.mode === 'excavate' ? 1 + mods.relicFindPct / 100 : 1;
+  def.skill === 'angling' ? 1 + mods.rareCatchPct / 100 : def.mode === 'excavate' ? 1 + mods.relicFindPct / 100 : 1;
 
 /** A drop's chance multiplier from the skill's own perks (Keen Eye: Runic Nests while felling). */
-const ownDropMult = (def: ActionDefinition, item: string, mods: Mods) => def.skill === 'quarrying' ? (def.mine?.kind === 'seam' ? 1 + mods.gemFindPct / 100 : 1)   // Gem Seeker: gems and stone finds from ore seams
+const ownDropMult = (s: PlayerState, def: ActionDefinition, item: string, mods: Mods, via: ActionDefinition = def) => def.skill === 'angling' ? findMult(s, via, item, mods)   // bait, rig and Guild finds (engine/angling.ts)
+  : def.skill === 'quarrying' ? (def.mine?.kind === 'seam' ? 1 + mods.gemFindPct / 100 : 1)   // Gem Seeker: gems and stone finds from ore seams
   : def.skill !== 'forestry' ? 1
   : item === 'runic_nest' ? 1 + (mods.nestPct + (def.chop?.vine ? mods.vineNestPct : 0)) / 100   // Nest Seeker on every method, Canopy Forager on vines as well (added, relative to the base chance)
   : item === 'heartwood' ? 1 + mods.heartwoodPct / 100 : 1;                                       // Heartwood Instinct
@@ -287,7 +289,8 @@ export function startAction(s: PlayerState, id: string): string | null {
   return null;
 }
 
-function complete(s: PlayerState, a: SkillActivity, def: ActionDefinition, mods: Mods, sub = false) {
+/** One finished action. `via`: for Angling, the spot being fished (its tool and rig decide the finds) while `def` is the fish that was landed (it may be the bycatch). */
+export function complete(s: PlayerState, a: SkillActivity, def: ActionDefinition, mods: Mods, sub = false, via: ActionDefinition = def) {
   const n = batchSize(s, def, mods);
   const charmSave = mods.charmSavePct;
   for (const i of def.inputs ?? []) {
@@ -319,7 +322,7 @@ function complete(s: PlayerState, a: SkillActivity, def: ActionDefinition, mods:
 
   let yieldMult = 1, xpMult = 1;
   if (def.mode === 'gather') {
-    if (rand(s) < doubleChance(s, def, mods)) yieldMult = 2;
+    if (rand(s) < doubleChance(s, def, mods, via)) yieldMult = 2;
     if (s.surge?.kind === 'felling' && s.surge.empowered && def.skill === 'forestry') { yieldMult *= 2; xpMult = 2 * (1 + mods.focusXpPct / 100); }
     if (def.mine?.kind === 'runestone') yieldMult *= 1 + mods.runestoneYieldPct / 100;   // Runestone Affinity
   }
@@ -349,7 +352,7 @@ function complete(s: PlayerState, a: SkillActivity, def: ActionDefinition, mods:
     }
     const rare = rareMult(s, def, mods) * ranchRare(s) * trailRare(s);
     for (const d of def.drops ?? []) {
-      if (rand(s) < d.chance * rare * ownDropMult(def, d.item, mods)) {
+      if (rand(s) < d.chance * rare * ownDropMult(s, def, d.item, mods, via)) {
         addItem(s, d.item, randInt(s, d.min, d.max));
         if (d.chance <= 0.05) { toast('cyan', `Found: ${ITEMS[d.item].name}`, ITEMS[d.item].icon); if (!ctx.silent) emit({ type: 'fx', kind: 'rare' }); }
       }
@@ -357,7 +360,8 @@ function complete(s: PlayerState, a: SkillActivity, def: ActionDefinition, mods:
   }
   addXp(s, def.skill, def.xp * xpMult, xpGlobal(s, def.skill, mods) + groveXp(def, mods));
 
-  if (def.skill === 'angling' && s.bait && count(s, s.bait) > 0 && (mods.baitSavePct <= 0 || rand(s) * 100 >= mods.baitSavePct)) removeItem(s, s.bait, 1);
+  // One bait per fish landed: Bait Saver and a Baitkeeper Rig each spare it (the chances multiply).
+  if (def.skill === 'angling' && s.bait && count(s, s.bait) > 0) { const use = baitUseChance(s, via, mods); if (use >= 1 || rand(s) < use) removeItem(s, s.bait, 1); }
 
   if (def.warmth) {
     const added = def.warmth.ticks * (1 + mods.warmthMult);
@@ -373,7 +377,7 @@ function complete(s: PlayerState, a: SkillActivity, def: ActionDefinition, mods:
     toast('gold', `Relic Power awakened: ${RELIC_POWERS[def.unlocksRelic].name}`, 'landmark');
   }
 
-  if (!def.mine) rollOpportunity(s, def, mods, false);   // mining rolls its surge per swing (mineTick)
+  if (!def.mine && def.skill !== 'angling') rollOpportunity(s, def, mods, false);   // mining rolls its surge per swing (mineTick), Angling per cast (castTick)
   trailProgress(s, 'skill', def.id, def.mode === 'imbue' ? n : 1);
   a.done++;
 }
@@ -386,6 +390,7 @@ export function skillTick(s: PlayerState, a: SkillActivity) {
 
   if (def.mine) { mineTick(s, a, def); return; }
   if (def.chop) { chopTick(s, a, def); return; }
+  if (isCast(def)) { castTick(s, a, def); return; }
   const mods = collectMods(s);
   a.progress += actionSpeed(s, def, mods);
   if (a.progress >= def.ticks) {
@@ -401,6 +406,7 @@ export function skillTick(s: PlayerState, a: SkillActivity) {
 export function seizeSurge(s: PlayerState): boolean {
   const sg = s.surge;
   if (!sg || sg.empowered) return false;
+  if (sg.kind === 'frenzy') return seizeFrenzy(s);
   if (sg.kind === 'felling') { sg.empowered = true; return true; }
   if (!miningNow(s) || ACTIONS[(s.activity as SkillActivity).actionId].mine!.kind === 'shaft') return false;
   sg.empowered = true;
@@ -452,6 +458,7 @@ function rateOf(s: PlayerState, def: ActionDefinition, mods: Mods): Rates {
     const pAvg = averageChance(chopChance(s, def, mods, false), mods.surgeMult + mods.fellingMult);
     ticksEach = pAvg > 0 ? FORESTRY.attemptTicks / pAvg : Infinity;
   } else if (def.mine) ticksEach = 6000 / mineOresPerHour(s, def, mods);   // ore breaks, unattended (stamina averaged in, surges not seized)
+  else if (isCast(def)) { const r = anglingRates(s, def, mods); return { perHour: r.perHour, xpHr: r.xpHr, gcHr: r.gcHr, seconds: r.secondsPerFish, burn: 0, double: 0, itemsHr: r.itemsHr }; }   // cast → bite → land, Frenzies not seized
   else ticksEach = def.ticks / actionSpeed(s, def, mods);
   const perHour = 6000 / ticksEach;
   // Altars: assume a full batch (the preview should not shrink because the vault is low).
@@ -469,11 +476,10 @@ function rateOf(s: PlayerState, def: ActionDefinition, mods: Mods): Rates {
       itemsEach += q;
       gcEach += outValue(o.item, mods) * q;
     }
-    for (const d of def.drops ?? []) gcEach += ITEMS[d.item].value * d.chance * rare * ownDropMult(def, d.item, mods) * (d.min + d.max) / 2;
+    for (const d of def.drops ?? []) gcEach += ITEMS[d.item].value * d.chance * rare * ownDropMult(s, def, d.item, mods) * (d.min + d.max) / 2;
     if (def.salvage) { gcEach += def.salvage.rolls; itemsEach += def.salvage.rolls; } // every component and every piece of junk is worth 1 GC
   }
   for (const i of def.inputs ?? []) gcEach -= ITEMS[i.item].value * i.qty * n;
-  if (def.skill === 'angling' && s.bait && activeBait(s)) gcEach -= ITEMS[s.bait].value * (1 - Math.min(100, mods.baitSavePct) / 100);
   return { perHour, xpHr: perHour * xpEach * (1 - burn) * warmCook * (xpFactor(s, def.skill, mods) + groveXp(def, mods)), gcHr: perHour * gcEach, seconds: ticksEach * 0.6, burn, double,
     itemsHr: perHour * itemsEach };
 }

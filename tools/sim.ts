@@ -23,7 +23,7 @@ import { GREENFINGER, grimy, HERB_IDS, PLOT_LEVELS, plotsAt, RANCH_SHOP, SEEDS, 
 import { chainBlocker, chainRates, stepFor, workflow } from '../src/engine/skilling';
 import { targetRate, PACED_SKILLS } from '../src/data/pace';
 import { FORESTRY, groveRegrow, groveTrees, groveUptime, hatchetPower, levelFactor, rawChance, softCeiling, toolFactor } from '../src/data/forestry';
-import { canBuy, isGatheringTool, REWARDS } from '../src/data/content';
+import { canBuy, isGatheringTool, REWARDS, SPOT } from '../src/data/content';
 import { OPPORTUNITIES } from '../src/data/opportunities';
 import { focusShare, focusSwings } from '../src/data/forestry';
 import { TOKENS, tokenChance, tokenRollTicks, tokensPerHour } from '../src/data/tokens';
@@ -331,7 +331,7 @@ console.log('\n== Phase 2 pipeline: catch → cook → fight, all through the of
   check(collectMods(h).foodHealPct === 10, 'Second Helpings milestone');
   // Skillcapes: granted once at 99.
   const c = newPlayer(1); c.skills.angling.xp = XP_TABLE[99] - 10; addXp(c, 'angling', 100, 1); addXp(c, 'angling', 100, 1);
-  check(count(c, 'angling_cape') === 1 && collectMods(c).baitSavePct === 100, 'Angling cape and perk at 99');
+  check(count(c, 'angling_cape') === 1 && collectMods(c).frenzyMult === 0.5 && collectMods(c).doubleCatchPct === 5 && collectMods(c).baitSavePct === 0, 'Angling cape: +50% Frenzy frequency and 5% extra fish, bait is no longer free');
   const pc = newPlayer(1); setLevels(pc, { provisioning: 99 }); addItem(pc, 'starlight_leviathan', 2000); startAction(pc, 'make_cooked_starlight_leviathan'); simulateOffline(pc, 3600 * 1000);
   console.log(`Provisioning 99 cape: 2000 raw Leviathan → ${count(pc, 'cooked_starlight_leviathan')} cooked, ${pc.stats.burnt} burnt (expect ≈2200, 0)`);
   check(pc.stats.burnt === 0 && count(pc, 'cooked_starlight_leviathan') > 2100, 'cape: no burns, ~10% double portions');
@@ -1125,8 +1125,9 @@ console.log('\n== Previews against play: every skill ==');
     const ref = ACTION_LIST.filter(x => x.skill === skill && x.level <= L && x.mode !== 'restore' && x.mode !== 'disassemble' && !x.drops?.length && !x.inputs?.some(i => BOSS_GATED.includes(i.item) || ITEMS[i.item].category === 'potion')).sort((x, y) => ratesFor(probe, y).xpHr - ratesFor(probe, x).xpHr)[0]
       ?? ACTION_LIST.filter(x => x.skill === skill && x.level <= L && x.mode !== 'restore').sort((x, y) => ratesFor(probe, y).xpHr - ratesFor(probe, x).xpHr)[0];
     const s = deserialize(serialize(probe)); s.rng = 4242; stock(s, ref);
-    const pre = ratesFor(s, ref), ch = ref.chain ? chainRates(s, ref) : null, want = { xp: ch ? ch.xpHr : pre.xpHr, items: ch ? ch.perHour : pre.perHour * (ref.outputs ?? []).reduce((t, o) => t + o.qty, 0) * (1 + pre.double) * (1 - pre.burn), gc: pre.gcHr };
-    const outs = new Set<string>((ref.outputs ?? []).map(o => o.item)), have = (p: PlayerState) => [...outs].reduce((t, i) => t + count(p, i), 0), x0 = s.skills[skill].xp, i0 = have(s);
+    const pre = ratesFor(s, ref), ch = ref.chain ? chainRates(s, ref) : null, want = { xp: ch ? ch.xpHr : pre.xpHr, items: skill === 'angling' ? pre.itemsHr : ch ? ch.perHour : pre.perHour * (ref.outputs ?? []).reduce((t, o) => t + o.qty, 0) * (1 + pre.double) * (1 - pre.burn), gc: pre.gcHr };
+    const outs = new Set<string>((ref.outputs ?? []).map(o => o.item)); if (skill === 'angling' && SPOT[ref.id]?.by) outs.add(ACTIONS[SPOT[ref.id].by!.id].outputs![0].item);   // the bycatch is part of the haul
+    const  have = (p: PlayerState) => [...outs].reduce((t, i) => t + count(p, i), 0), x0 = s.skills[skill].xp, i0 = have(s);
     check(startAction(s, ref.id) === null, `${skill}: ${ref.id} will not start`);
     for (let i = 0; i < HOURS * 6000; i++) tick(s);
     const got = { xp: (s.skills[skill].xp - x0) / HOURS, items: (have(s) - i0) / HOURS };
@@ -1537,7 +1538,7 @@ console.log('\n== Runic Tokens and the Forester\'s Lodge ==');
   { const sh = FORESTERS_LODGE, three = sh.upgrades.filter(u => u.max === 3), five = sh.upgrades.filter(u => u.max === 5);
     check(sh.upgrades.length === 12 && three.length === 7 && five.length === 5 && sh.upgrades.every(u => u.max >= 3 && u.max <= 5), 'twelve upgrades: seven of three ranks, five of five');
     check(RANK_COSTS[3].join() === '1,3,6' && RANK_COSTS[5].join() === '1,3,6,10,15' && shopTotal(sh) === 245, `costs 1/3/6 and 1/3/6/10/15, 245 tokens in all (${shopTotal(sh)})`);
-    check(sh.name === "Forester's Lodge" && SHOPS.length === 2 && SHOPS[1].skill === 'quarrying', "the shops are the Forester's Lodge and the Stonewright's Hall; no other skill has an upgrade list yet");
+    check(sh.name === "Forester's Lodge" && SHOPS.length === 3 && SHOPS[1].skill === 'quarrying' && SHOPS[2].skill === 'angling', "the shops are the Forester's Lodge, the Stonewright's Hall and the Tidekeeper's Guild; no other skill has an upgrade list yet");
     const want: Record<string, [number, string, number, number]> = { keen_edge: [3, 'forestryChancePct', 1.5, 1], swift_felling: [3, 'forestryChancePct', 1, 1], bountiful_harvest: [3, 'extraLogPct', 1, 1], timber_wisdom: [5, 'forestryXpPct', 0.4, 1], nest_seeker: [5, 'nestPct', 4, 1], felling_awareness: [3, 'fellingMult', 4, 100], focused_precision: [3, 'focusXpPct', 3, 1], vine_specialist: [5, 'vineXpPct', 1.5, 1], canopy_forager: [5, 'vineNestPct', 4, 1], ancient_bounty: [3, 'groveExtraLogPct', 1, 1], grove_wisdom: [3, 'groveXpPct', 1, 1], heartwood_instinct: [5, 'heartwoodPct', 4, 1] };
     check(Object.entries(want).every(([id, [mx, key, per, scale]]) => { const u = UPGRADES[id]; return u && u.max === mx && u.effect.key === key && Math.abs(u.effect.per * u.effect.scale - per) < 1e-12 && u.effect.scale === scale; }), 'every upgrade has the approved maximum rank and effect per rank');
     check(Object.keys(want).length === 12 && Object.keys(want).every(id => UPGRADES[id]), 'all twelve are present'); }
@@ -1582,7 +1583,7 @@ console.log('\n== Runic Tokens and the Forester\'s Lodge ==');
   { const s = newPlayer(1); s.skills.forestry.xp = XP_TABLE[99]; const m = collectMods(s);
     check(m.forestryChancePct === 0 && m.nestPct === 0 && m.groveRegrowPct === 0 && milestoneXpPct(s, 'forestry') === 0, 'at Forestry 99 the old Sure Grip, Keen Eye, Grove Keeper and +4% XP milestones give nothing');
     check(m.fellingMult === 0.5 && m.extraLogPct === 5, 'the Skillcape of Forestry still gives +50% Focus frequency and 5% extra logs, with no tokens needed');
-    const w = newPlayer(1); w.skills.angling.xp = XP_TABLE[75]; check(milestoneXpPct(w, 'angling') > 0.11, 'other skills keep their milestones for now');
+    const w = newPlayer(1); w.skills.apothecary.xp = XP_TABLE[75]; check(milestoneXpPct(w, 'apothecary') > 0.11, 'other skills keep their milestones for now');
     check(Math.abs(xpFactor(s, 'forestry') - 1) < 1e-12, 'Forestry XP at 99 is the base 1.00× with no upgrades'); }
 }
 

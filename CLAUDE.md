@@ -187,16 +187,18 @@ with it and keep `bun tools/sim.ts`'s Quarrying section green. Speed bonuses cou
 every 100 ticks with p = 1 − e^(−60/7200) (0.83%, about 1 token per 2 h; constants in `data/tokens.ts`). Passive clocks earn nothing; offline
 runs the same `tick()`. Tokens are not items: no sale, purchase or crafting. Shops live in `data/shops.ts` (`RANK_COSTS`, `SHOPS`,
 `shopMods`), purchases in `buyUpgrade` (atomic, validated, no respec); ranks are `S.shop[upgradeId]`, and `collectMods` adds `shopMods`.
-Forestry's Forester's Lodge and Quarrying's Stonewright's Hall exist; a skill with a shop has no 25/50/75 milestones (`SHOP_SKILLS`). Other skills add a catalog, not code.
+Forestry's Forester's Lodge, Quarrying's Stonewright's Hall and Angling's Tidekeeper's Guild exist; a skill with a shop has no 25/50/75 milestones (`SHOP_SKILLS`). Other skills add a catalog, not code.
 
-**Gathering enhancement systems (design direction, 16 Dec 2026; provisional, nothing implemented beyond tempering).** Each gathering
+**Angling** (`src/data/angling.ts`, `src/engine/angling.ts`, `docs/ANGLING.md`) is a cast → bite → land model: a cast every 4 ticks (`castTick`), a bite roll (spot base 0.5, bait, Patient Lure, Trolling Rig), which fish (20% of bites are the spot's lower fish, less with a Trolling Rig), and a landing roll `slip(W, S) / (1 + (F/P)^2)`; a Steady Rig gives a lost fish a second roll. The formulas live in `data/angling.ts` and are shared by the engine, the previews (`anglingRates`) and the XP pricing (`buildSpots`); `tools/balance/angling.ts` is the independent calculator and `tools/balance/angling-runtime.ts` measures real ticks against it (both run in `bun run test`). Change a number only with the calculator, and keep the runtime check green. Feeding Frenzy is rolled only on a *free* cast (no Frenzy running or waiting to be seized), so one can never begin inside another; it is never saved. Tackle Rigging: `toolbelt.rig` (one slot, `ToolSlot 'rig'`, not a gathering tool slot) holds a rig item `rig_<family>_<tier>`; a rig works at the best tier the rod or harpoon in use allows (`RIG_TOOL_LEVEL` 30/54/72); a rig is reusable and swappable (`equip` / `unequipRig`), crafting a tier consumes the rig below it from the vault (take it off the belt first). Tide Pearls (base XP ÷ 130,000 per landed fish at level 35+ spots, never changed by any bonus), rigs and Message/Prize items are `noSell`.
+
+**Gathering enhancement systems (design direction, 16 Dec 2026; Heartwood tempering and Angling's Tackle Rigging are live, the rest provisional).** Each gathering
 skill gets its own way to enhance its equipment, separate from its 12-upgrade Runic Token shop. Only the two metal tools are tempered:
 
 | Skill | Enhancement | Status |
 | --- | --- | --- |
 | Forestry (hatchets) | Heartwood tempering | Live (`FORESTRY.temper`) |
 | Quarrying (pickaxes) | Heartwood tempering | Live (`QUARRY.temper`) |
-| Angling | Tackle Rigging: upgrade rods, harpoons and tackle with rare fishing materials | Provisional |
+| Angling | Tackle Rigging: one interchangeable rig slot, four rig families with three tiers each, built from Tide Pearls | Live (`data/angling.ts` `RIGS`, `engine/angling.ts`) |
 | Farming | Soil Cultivation: permanently improve crop plots with rare harvest materials | Provisional |
 | Leyweaving (Divination) | Focus Attunement: enhance magical focuses with resonance materials | Provisional |
 | Relic Lore (Archaeology) | Restoration Expertise: better preservation, restoration and discoveries | Provisional |

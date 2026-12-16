@@ -1,5 +1,5 @@
 import type { CombatEntity, StatMods } from '../types';
-import { ACTION_LIST, FAMILIAR_LIST, ITEM_LIST, ITEMS, PERK_LIST, RELIC_POWERS } from './content';
+import { ACTION_LIST, FAMILIAR_LIST, FISH, ITEM_LIST, ITEMS, PERK_LIST, RELIC_POWERS } from './content';
 import { BOSSES, CREATURES, MONSTER_LIST } from './monsters';
 import { BOSS_PARTS } from './pace';
 import { KEEPSAKE_CHANCE, REALMS, SUPERIOR } from './realms';
@@ -49,6 +49,7 @@ for (const m of CREATURES) for (const d of m.drops) {
 const made = (id: string) => `Made with ${ACTION_LIST.find(a => a.outputs?.some(o => o.item === id) && a.mode !== 'disassemble')?.skill ?? 'a skill'}`;
 const skillingEntries: LogEntry[] = [
   it('runic_nest', '1/150 while felling'), it('sunken_casket', 'A rare catch while Angling'), it('pearl_fragment', 'A rare catch in salt water'),
+  ...FISH.map(f => it('prize_' + f.id, `About 1 in 2,000 fish landed at ${f.spot}`)),
   ...ITEM_LIST.filter(i => i.category === 'gem' && i.id !== 'pearl_fragment').map(i => it(i.id, 'Mined with ore, or found in nests and caskets')),
   ...ITEM_LIST.filter(i => i.category === 'trophy' && /_cape$/.test(i.id) && !/completionist/.test(i.id)).map(i => it(i.id, 'Awarded at level 99')),
   it('completionist_banner', 'Every skill at level 99'),

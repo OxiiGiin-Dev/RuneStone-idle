@@ -35,11 +35,13 @@ import {
 } from '../engine/aether';
 import {
   activityLabel, buy, buyPrice, buyReward, consume, deserialize, dismiss, equip, familiarTicks, migrationNotes, moveBar, openItem, sell, sellPrice, serialize,
-  simulateOffline, slotRelic, stopActivity, summon, tick, toggleBar, unequip, unslotRelic,
+  simulateOffline, slotRelic, stopActivity, summon, tick, toggleBar, unequip, unequipRig, unslotRelic,
 } from '../engine/game';
 import { FORESTRY, groveRegrow, groveTrees, groveUptime, groveWindow, poolCap } from '../data/forestry';
 import { critChance, QUARRY } from '../data/quarrying';
 import { actionSpeed, blocker, catchBreath, chainBlocker, chainRates, chopBonusApplied, chopChance, groveStanding, mineEff, mineHit, mineParts, stepFor, ratesFor, type Rates, runeBatch, runeMult, salvagePreview, seizeSurge, startAction } from '../engine/skilling';
+import { activeRig } from '../engine/angling';
+import { ROMAN as RIG_ROMAN, toolStats } from '../data/angling';
 import { CREST, icon } from './icons';
 import { close as closeInspect, initInspect, inspecting, sync as syncInspect, toggle as toggleInspect } from './inspect';
 import { itemCard, monsterCard } from './inspectCards';
@@ -338,11 +340,14 @@ function liveSkill(skill: SkillId) {
   }
   if (skill === 'angling') {
     const rod = S.toolbelt.rod ? ITEMS[S.toolbelt.rod] : null, harp = S.toolbelt.harpoon ? ITEMS[S.toolbelt.harpoon] : null;
-    const bait = S.bait ? ITEMS[S.bait] : null, n = bait ? count(S, bait.id) : 0;
-    const tk = (it: ItemDefinition | null, none: string) => (it ? `${it.name} <span class="dim">(${it.tool!.doublePct}% double catch)</span>` : `<span class="neg">${none}</span>`);
-    extra = `<div class="meter">${icon('rod', '#5FA8D3')}<div><b>${tk(rod, 'No rod')} · ${tk(harp, 'No harpoon')}</b><small>Better tackle fishes faster and lands more double catches. Rods are made at Artificing and harpoons at Forging; the Exchange buys old tackle but does not sell it. Deep-sea and leviathan spots need a harpoon.</small></div></div>
-      <div class="meter">${icon('bait', bait?.tint ?? '#B08968')}<div><b>Bait: ${bait ? `${bait.name} ×${fmt(n)}` : 'none'}</b><small>${bait ? (n ? bait.desc : 'You have run out. Buy or craft more, or choose another bait from the vault.') : 'Optional. Marsh Grubs fish faster, Silvered Spinners double up, Pearl Lures find more caskets. Choose one from the vault.'}</small></div>
-      ${bait ? '<button class="btn" data-act="unbait">Remove</button>' : `<button class="btn" data-act="grubs" ${S.gc < 300 ? 'disabled' : ''}>Buy 100 grubs · 300 GC</button>`}</div>`;
+    const bait = S.bait ? ITEMS[S.bait] : null, n = bait ? count(S, bait.id) : 0, rig = S.toolbelt.rig ? ITEMS[S.toolbelt.rig] : null;
+    const ar = rig && mine ? activeRig(S, ACTIONS[mine.actionId]) : null, rigNote = rig && mine && ar && ar.tier < ar.want ? `<span class="dim">(working at tier ${RIG_ROMAN[ar.tier]}: this tool is too low for tier ${RIG_ROMAN[ar.want]})</span>` : rig && mine && !ar ? '<span class="dim">(inactive: this rod or harpoon is too low)</span>' : '';
+    const tk = (it: ItemDefinition | null, none: string) => (it ? `${it.name} <span class="dim">(power ${toolStats(it.tool!.slot as 'rod' | 'harpoon', it.tool!.level).power}, strength ${toolStats(it.tool!.slot as 'rod' | 'harpoon', it.tool!.level).strength})</span>` : `<span class="neg">${none}</span>`);
+    extra = `<div class="meter">${icon('rod', '#5FA8D3')}<div><b>${tk(rod, 'No rod')} · ${tk(harp, 'No harpoon')}</b><small>Every few seconds you cast; a bite is a roll, and a better rod or harpoon (and level) lands bigger fish more often. Rods are made at Artificing and harpoons at Forging; the Exchange buys old tackle but does not sell it. Deep-sea and leviathan spots need a harpoon.</small></div></div>
+      <div class="meter">${icon('bait', bait?.tint ?? '#B08968')}<div><b>Bait: ${bait ? `${bait.name} ×${fmt(n)}` : 'none'}</b><small>${bait ? (n ? bait.desc : 'You have run out. Buy or craft more, or choose another bait from the vault.') : 'Optional. Marsh Grubs raise bite chance, Silvered Spinners add extra fish, Pearl Lures also double the chance of rare finds. One bait is used for each fish landed. Choose one from the vault.'}</small></div>
+      ${bait ? '<button class="btn" data-act="unbait">Remove</button>' : `<button class="btn" data-act="grubs" ${S.gc < 300 ? 'disabled' : ''}>Buy 100 grubs · 300 GC</button>`}</div>
+      <div class="meter">${icon('rod', rig?.tint ?? '#7FB069')}<div><b>${rig ? `${rig.name} ${rigNote}` : 'No tackle rig'}</b><small>${rig ? rig.desc : 'Optional. Tackle Rigs are crafted at Artificing from Tide Pearls (rare, found while fishing from coastal spots on). One rig fits the rig slot and works on any rod or harpoon.'}</small></div></div>
+      ${S.surge?.kind === 'frenzy' ? `<div class="meter surge">${icon('fish', '#38BDF8')}<div><b>Feeding Frenzy${S.surge.empowered ? ` — ${S.surge.casts} casts left` : ''}</b><small>${S.surge.empowered ? 'Every cast bites until the frenzy is over.' : `The water is boiling — ${clock(S.surge.ticks)} left. Seize it and your next ${5 + collectMods(S).frenzyCasts} casts all get a bite.`}</small></div>${S.surge.empowered ? '' : '<button class="btn cyan" data-act="surge">Seize the moment</button>'}</div>` : ''}`;
   }
   if (skill === 'runecrafting') {
     const pouch = S.toolbelt.pouch ? ITEMS[S.toolbelt.pouch] : null, b = runeBatch(S, collectMods(S)), cost = buyPrice('blank_runestone') * 1000;
@@ -1146,14 +1151,15 @@ function gearHtml() {
     return `<button class="cell ${slot} t${it.tier} ${rim(it)}" data-act="unequip" data-slot="${slot}" data-insp="item:${id}" aria-label="${it.name}. Press to remove."><span class="cell-ic">${icon(it.icon, it.tint)}${pic(itemArt(it))}</span>${badges(id)}<small>${slot === 'ammo' ? fmt(count(S, id)) : it.name.split(' ').slice(-1)[0]}</small></button>`;
   };
   const tool = (slot: ToolSlot) => { const it = S.toolbelt[slot] ? ITEMS[S.toolbelt[slot]!] : null;
-    if (!it) return `<div class="cell empty" title="No ${slot} yet. Forge one or buy one at the Astral Exchange.">${icon(slot)}<small>${slot}</small></div>`;
+    if (!it) return `<div class="cell empty" title="${slot === 'rig' ? 'No tackle rig. Craft one at Artificing from Tide Pearls.' : `No ${slot} yet. Forge one or buy one at the Astral Exchange.`}">${icon(slot === 'rig' ? 'rod' : slot)}<small>${slot}</small></div>`;
+    if (slot === 'rig') return `<button class="cell t${it.tier} ${rim(it)}" data-act="unrig" data-insp="item:${it.id}" aria-label="${it.name}. Press to take it off the belt."><span class="cell-ic">${icon(it.icon, it.tint)}${pic(itemArt(it))}</span>${badges(it.id)}<small>${it.name.split(' ')[0]}</small></button>`;
     return `<div class="cell t${it.tier} ${rim(it)}" data-insp="item:${it.id}" tabindex="0" aria-label="${it.name}: tier ${it.tier} ${slot}. Equip a better one from the vault."><span class="cell-ic">${icon(it.icon, it.tint)}${pic(itemArt(it))}</span>${badges(it.id)}<small>${it.name.split(' ')[0]}</small></div>`; };
   const bait = S.bait ? ITEMS[S.bait] : null;
   const row = (name: string, skill: SkillId, what: string) => { const L = lvl(S, skill);
     return `<tr><td>${icon(SKILLS[skill].icon, SKILLS[skill].color)}${name}</td><td>${abilityScore(L)}</td><td>${sign(modifier(L))}</td><td>${sign(proficiency(L))}</td><td class="dim">${what}</td></tr>`; };
   return `<div class="doll">${(['head', 'amulet', 'weapon', 'body', 'offhand', 'ring', 'legs', 'ammo'] as EquipSlot[]).map(cell).join('')}</div>
     <p class="dim small touch-hint">Press and hold a slot to inspect it. A tap removes the item.</p>
-    <h4>Toolbelt</h4><div class="belt">${(['hatchet', 'pickaxe', 'mattock', 'rod', 'harpoon', 'pouch'] as ToolSlot[]).map(tool).join('')}${bait ? `<button class="cell ${rim(bait)}" data-act="unbait" data-insp="item:${bait.id}" aria-label="${bait.name}. Press to remove.">${icon('bait', bait.tint)}<small>${fmt(count(S, bait.id))}</small></button>` : `<div class="cell empty" title="No bait selected. Choose one from the vault.">${icon('bait')}<small>bait</small></div>`}</div>
+    <h4>Toolbelt</h4><div class="belt">${(['hatchet', 'pickaxe', 'mattock', 'rod', 'harpoon', 'rig', 'pouch'] as ToolSlot[]).map(tool).join('')}${bait ? `<button class="cell ${rim(bait)}" data-act="unbait" data-insp="item:${bait.id}" aria-label="${bait.name}. Press to remove.">${icon('bait', bait.tint)}<small>${fmt(count(S, bait.id))}</small></button>` : `<div class="cell empty" title="No bait selected. Choose one from the vault.">${icon('bait')}<small>bait</small></div>`}</div>
     <h4>Character sheet</h4>
     <div class="stats cs"><div><span>Armour Class</span><b>${st.ac}</b></div><div><span>Hit points</span><b>${fmt(st.maxHp)}</b></div><div><span>Attack</span><b>d20${sign(st.toHit)}</b></div><div><span>Damage</span><b>${diceText(st.weapon.dice, st.dmgBonus)}</b></div>
       <div><span>Spell DC</span><b>${st.spellDc}</b></div>${S.sky.pocket.id ? `<div title="${SCRIM[S.sky.pocket.id].desc}"><span>Pocket</span><b class="${scrimOn(S) ? 'ok' : 'dim'}">${SCRIM[S.sky.pocket.id].name.replace('Scrimshaw of ', '')} · ${eta((S.sky.charge[S.sky.pocket.id] ?? 0) / 6000)} · ${S.sky.pocket.on ? (scrimOn(S) ? 'active' : 'idle') : 'off'}</b></div>` : ''}${S.ranch.totems.some(Boolean) ? `<div title="${S.ranch.totems.filter(Boolean).map(t => SPEC[t!].totem.name + ': ' + SPEC[t!].totem.desc).join(' · ')}"><span>Ranch totems</span><b class="ok">${S.ranch.totems.filter(Boolean).map(t => SPEC[t!].totem.name).join(' · ')}</b></div>` : ''}${tierOf(S, 'war') ? `<div><span>Runic Sanctum</span><b class="ok">+${sanctumMods(S).toHit} attack · +${sanctumMods(S).ac} AC · +${sanctumMods(S).combatXpPct}% XP</b></div>` : ''}<div><span>Armour type</span><b>${st.armorStyle ? STYLE_NAME[st.armorStyle] : 'None'}</b></div></div>
@@ -1416,6 +1422,7 @@ const handlers: Record<string, (d: DOMStringMap, el: HTMLElement) => void> = {
   breath: () => { if (catchBreath(S)) toast('', 'You catch your breath', 'heart', 1500); },
   equip: d => { fail(equip(S, d.id!)); },
   unequip: d => unequip(S, d.slot as EquipSlot),
+  unrig: () => unequipRig(S),
   use: d => { fail(consume(S, d.id!)); },
   open: d => { const it = ITEMS[d.id!]; const got = openItem(S, d.id!); if (got.length) toast('cyan', `${it.name}: ${got.join(', ')}`, it.icon); },
   unbait: () => { S.bait = null; },
@@ -1507,7 +1514,7 @@ const HOTKEYS: Hotkey[] = [
   { id: 'vault', keys: ['v'], group: 'Panels', label: 'Vault', run: () => rightTab('vault') },
   { id: 'gear', keys: ['e'], group: 'Panels', label: 'Equipment', run: () => rightTab('gear') },
   { id: 'search', keys: ['/'], group: 'Panels', label: 'Search the vault', run: () => { rightTab('vault'); setTimeout(() => ($('#search') as HTMLInputElement).focus(), 0); } },
-  { id: 'surge', keys: ['f'], group: 'Actions', label: 'Seize a Felling Focus or Vein Surge', run: seizeNow },
+  { id: 'surge', keys: ['f'], group: 'Actions', label: 'Seize a Felling Focus, Vein Surge or Feeding Frenzy', run: seizeNow },
   { id: 'revo', keys: ['r'], group: 'Actions', label: 'Refill the Revolution bar with your best abilities', run: () => handlers.barauto({}, document.body) },
   { id: 'menu', keys: ['m'], group: 'Menu', label: 'Game Menu', run: () => openMenu('menu') },
   { id: 'keys', keys: ['?'], group: 'Menu', label: 'This list of shortcuts', run: () => openMenu('keys') },

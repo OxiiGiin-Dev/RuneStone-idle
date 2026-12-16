@@ -54,7 +54,23 @@ export const STONEWRIGHTS_HALL: ShopDefinition = { skill: 'quarrying', name: SHO
   up('gem_seeker', 'Gem Seeker', 5, eff('gemFindPct', 4, 1, '%', 'relative', 'gem chance from ore, and rarer gems in geodes'), 'You know where the gems hide.'),
 ] };
 
-export const SHOPS: ShopDefinition[] = [FORESTERS_LODGE, STONEWRIGHTS_HALL];
+
+export const TIDEKEEPERS_GUILD: ShopDefinition = { skill: 'angling', name: SHOP_NAMES.angling, upgrades: [
+  up('quick_cast', 'Quick Cast', 3, eff('anglingSpeedPct', 1, 1, '%', 'points', 'cast speed'), 'You cast a little sooner, every time.'),
+  up('patient_lure', 'Patient Lure', 3, eff('anglingBitePct', 1, 1, '%', 'points', 'bite chance'), 'You know how long to wait.'),
+  up('firm_grip', 'Firm Grip', 3, eff('anglingPowerPct', 1, 1, '%', 'points', 'landing power'), 'A surer hold on a fighting fish.'),
+  up('double_haul', 'Double Haul', 3, eff('doubleCatchPct', 1, 1, '%', 'points', 'chance of an extra fish'), 'Now and then the net comes up heavy.'),
+  up('shoal_sense', 'Shoal Sense', 3, eff('frenzyMult', 0.06, 100, '%', 'relative', 'Feeding Frenzy frequency'), 'You feel the shoal turn before you see it.'),
+  up('frenzy_mastery', 'Frenzy Mastery', 3, eff('frenzyCasts', 1, 1, ' points', 'points', 'more bites in a seized Feeding Frenzy'), 'A seized Frenzy keeps biting a little longer.'),
+  up('oil_renderer', 'Oil Renderer', 3, eff('oilPct', 10, 1, '%', 'relative', 'Deep-Sea Fish Oil chance'), 'You waste nothing of a big fish.'),
+  up('tidal_wisdom', 'Tidal Wisdom', 5, eff('anglingXpPct', 0.3, 1, '%', 'points', 'Angling XP'), 'What the tide teaches stays taught.'),
+  up('heavy_line', 'Heavy Line', 5, eff('lineStrength', 2, 1, ' points', 'points', 'line strength: heavier fish slip less'), 'Braided to hold what the deep sends.'),
+  up('bait_saver', 'Bait Saver', 5, eff('baitSavePct', 4, 1, '%', 'points', 'chance a landed fish does not use up bait'), 'Bait that lasts.'),
+  up('treasure_diver', 'Treasure Diver', 5, eff('treasurePct', 4, 1, '%', 'relative', 'Sunken Casket chance'), 'You know where the wrecks lie.'),
+  up('pearl_diver', 'Pearl Diver', 5, eff('pearlPct', 4, 1, '%', 'relative', 'Pearl Fragment chance'), 'Your eye finds the pearl in the silt.'),
+] };
+
+export const SHOPS: ShopDefinition[] = [FORESTERS_LODGE, STONEWRIGHTS_HALL, TIDEKEEPERS_GUILD];
 /** Upgrades taken out of a shop: a save that bought ranks in one gets every token back (engine/game.ts deserialize). Id → cost of each rank. */
 export const RETIRED_UPGRADES: Record<string, number[]> = { ancient_endurance: [1, 3, 6], grove_renewal: [1, 3, 6] };
 export const shopOf = (skill: string) => SHOPS.find(s => s.skill === skill);

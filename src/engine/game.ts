@@ -1,6 +1,6 @@
 import type { EquipSlot, GameEvent, ItemId, OfflineSummary, PlayerState, SkillId } from '../types';
 import { ABILITIES, BAR_SLOTS } from '../data/abilities';
-import { ACTIONS, BUFFS, BUY_MARKUP, canBuy, CATALYST_REFUND, CHARGE_CAP, FAMILIARS, ITEMS, MILESTONES, PERKS, RELIC_POWERS, REWARDS } from '../data/content';
+import { ACTIONS, BUFFS, SPOT, BUY_MARKUP, canBuy, CATALYST_REFUND, CHARGE_CAP, FAMILIARS, ITEMS, MILESTONES, PERKS, RELIC_POWERS, REWARDS } from '../data/content';
 import { MONSTERS } from '../data/monsters';
 import { LIVE_SKILLS, SKILL_IDS, SKILLS } from '../data/skills';
 import {
@@ -9,6 +9,8 @@ import {
 } from './core';
 import { combatTick, drinkPotion, eatFood, endCombat } from './combat';
 import { forestryTick, miningNow, skillTick } from './skilling';
+import { fishingNow } from './angling';
+import { CAST_TICKS } from '../data/angling';
 import { geodeWeights, QUARRY } from '../data/quarrying';
 import { FORESTRY, groveWindow } from '../data/forestry';
 import { migrateIds } from './migrate';
@@ -39,7 +41,7 @@ function tickWorld(s: PlayerState) {
   if (s.buffs.length) s.buffs = s.buffs.filter(b => --b.ticks > 0);
   if (s.warmth.ticks > 0 && --s.warmth.ticks <= 0) s.warmth.pct = 0;
   if (s.breathCd > 0) s.breathCd--;
-  if (s.surge && !(s.surge.kind === 'vein' && s.surge.empowered && miningNow(s)) && --s.surge.ticks <= 0) s.surge = null;   // a seized Vein Surge waits for the next swing
+  if (s.surge && !(s.surge.kind === 'vein' && s.surge.empowered && miningNow(s)) && !(s.surge.kind === 'frenzy' && s.surge.empowered && fishingNow(s)) && --s.surge.ticks <= 0) s.surge = null;   // a seized Vein Surge waits for the next swing, a seized Feeding Frenzy for its casts
   forestryTick(s, 1);   // felled ancient grove trees regrow whatever the player is doing
   if (s.familiar && --s.familiar.ticks <= 0) renewFamiliar(s);
   if (s.machine.mode !== 'off') machineRun(s, 1);
@@ -218,6 +220,14 @@ export function unequip(s: PlayerState, slot: EquipSlot) {
   if (!id) return;
   if (slot !== 'ammo') addItem(s, id, 1);
   s.equipment[slot] = null;
+}
+
+/** Take the Tackle Rig off the belt and back into the vault (it is needed there to craft the next tier). Other tools are only ever replaced. */
+export function unequipRig(s: PlayerState) {
+  const id = s.toolbelt.rig;
+  if (!id) return;
+  addItem(s, id, 1);
+  s.toolbelt.rig = null;
 }
 
 export function consume(s: PlayerState, id: ItemId): string | null {
@@ -466,7 +476,7 @@ export function deserialize(json: string): PlayerState {
     const dmg = typeof a.dmg === 'number' ? num(a.dmg, 0) : Math.max(0, Math.min(1, num(a.progress, 0) / mine.legacyTicks)) * mine.dur;
     s.activity = { kind: 'skill', actionId: a.actionId, progress: typeof a.dmg === 'number' ? Math.max(0, Math.min(QUARRY.swingTicks - 1, Math.floor(num(a.progress, 0)))) : 0,
       resting: !!a.resting, done: num(a.done, 0), dmg: Math.max(0, Math.min(mine.dur - 1, dmg)) };
-  } else if (a?.kind === 'skill' && ACTIONS[a.actionId]) s.activity = { kind: 'skill', actionId: a.actionId, progress: ACTIONS[a.actionId].chop ? Math.max(0, Math.min(FORESTRY.attemptTicks - 1, Math.floor(num(a.progress, 0)))) : num(a.progress, 0), resting: !!a.resting, done: num(a.done, 0) };
+  } else if (a?.kind === 'skill' && ACTIONS[a.actionId]) s.activity = { kind: 'skill', actionId: a.actionId, progress: ACTIONS[a.actionId].chop ? Math.max(0, Math.min(FORESTRY.attemptTicks - 1, Math.floor(num(a.progress, 0)))) : SPOT[a.actionId] ? Math.max(0, Math.min(CAST_TICKS - 0.001, num(a.progress, 0))) : num(a.progress, 0), resting: !!a.resting, done: num(a.done, 0) };
   else if (a?.kind === 'combat' && MONSTERS[a.monsterId]) {
     const mon = MONSTERS[a.monsterId];
     s.activity = { kind: 'combat', monsterId: a.monsterId, enemyHp: Math.max(1, Math.min(mon.maxHp, num(a.enemyHp, mon.maxHp))), turnTimer: Math.max(1, num(a.turnTimer, 4)),

@@ -31,7 +31,7 @@ export type CombatStyle = 'melee' | 'ranged' | 'magic';
 export type DamageType = 'physical' | 'fire' | 'poison' | 'frost' | 'arcane' | 'veil' | 'radiant';
 export type SaveId = 'fortitude' | 'reflex' | 'will';
 export type EquipSlot = 'weapon' | 'offhand' | 'head' | 'body' | 'legs' | 'amulet' | 'ring' | 'ammo';
-export type ToolSlot = 'hatchet' | 'pickaxe' | 'mattock' | 'rod' | 'harpoon' | 'pouch';
+export type ToolSlot = 'hatchet' | 'pickaxe' | 'mattock' | 'rod' | 'harpoon' | 'pouch' | 'rig';
 /** Ward Scrolls: one-use reactions that fire on their own while armed. */
 export type WardKind = 'shield' | 'absorb' | 'featherStep';
 export type VaultTab = 'materials' | 'gear' | 'supplies' | 'relics';
@@ -93,8 +93,24 @@ export interface StatMods {
   doubleCatchPct?: number;
   /** +50 = Sunken Caskets and Pearl Fragments are 50% more likely. */
   rareCatchPct?: number;
-  /** Chance (0–100) that a catch does not use up bait. */
+  /** Chance (0–100) that a landed fish does not use up bait (Bait Saver). */
   baitSavePct?: number;
+  /** Angling: bite points (Patient Lure, the Message in a Bottle). */
+  anglingBitePct?: number;
+  /** Angling: landing power percent (Firm Grip). */
+  anglingPowerPct?: number;
+  /** Angling: Angling XP percent (Tidal Wisdom). */
+  anglingXpPct?: number;
+  /** Angling: added to the Feeding Frenzy frequency multiplier (Shoal Sense, the cape). */
+  frenzyMult?: number;
+  /** Angling: extra bites guaranteed in a seized Feeding Frenzy (Frenzy Mastery). */
+  frenzyCasts?: number;
+  /** Angling: line strength points (Heavy Line). */
+  lineStrength?: number;
+  /** Angling: relative Sunken Casket, Pearl Fragment and Deep-Sea Fish Oil chance, percent (Treasure Diver, Pearl Diver, Oil Renderer). */
+  treasurePct?: number;
+  pearlPct?: number;
+  oilPct?: number;
   // Provisioning
   /** Percentage points taken off every burn chance. */
   burnReducePct?: number;
@@ -251,10 +267,10 @@ export interface ItemDefinition {
   tint: string;
   desc?: string;
   equip?: EquipStats;
-  /** doublePct: chance of a second catch (Angling tackle). */
+  /** `rig`: a Tackle Rig's family and tier (0–2); it fits the rig slot and works on whichever rod or harpoon is in use. */
   /** batch: extra Blank Runestones imbued per action (Runic Pouches). */
   /** `power`: a hatchet's cutting power (Forestry). `chancePct`: a tempered tool's chop-chance bonus. */
-  tool?: { slot: ToolSlot; skill: SkillId; level: number; doublePct?: number; batch?: number; power?: number; chancePct?: number; mineDmg?: number; minePen?: number; temperDmgPct?: number };
+  tool?: { slot: ToolSlot; skill: SkillId; level: number; rig?: { id: 'steady' | 'trolling' | 'baitkeeper' | 'glimmer'; tier: number }; batch?: number; power?: number; chancePct?: number; mineDmg?: number; minePen?: number; temperDmgPct?: number };
   ward?: WardKind;
   /** A Charge Cell: Aetheric Charge added when loaded into the pack. */
   charge?: number;
@@ -264,8 +280,8 @@ export interface ItemDefinition {
    *  chewed by auto-eat, only eaten on request or from the auto-consume list. */
   /** `healPct`: percent of maximum HP restored on top of `heal`. */
   food?: { heal: number; healPct?: number; buff?: { id: BuffId; ticks: number } };
-  /** Angling bait: one is used per catch while it is on the toolbelt. */
-  bait?: { speedPct?: number; doublePct?: number; rarePct?: number };
+  /** Angling bait: one is used per landed fish while it is selected. `bitePct`: bite points; `extraPct`: chance of an extra fish; `rareMult`: caskets, pearls, bottles and prizes. */
+  bait?: { bitePct?: number; extraPct?: number; rareMult?: number };
   /** `restore`: paid at once when drunk, in percent of maximum HP and of the charge pack. `doses`: how many one mix makes. */
   potion?: { buff: BuffId; ticks: number; restore?: { hpPct?: number; chargePct?: number } };
   doses?: number;
@@ -617,7 +633,8 @@ export interface PlayerState {
   activity: Activity | null;
   buffs: ActiveBuff[];
   warmth: { ticks: number; pct: number };
-  surge: { kind: 'felling' | 'vein'; ticks: number; empowered: boolean } | null;
+  /** `casts`: a seized Feeding Frenzy's guaranteed bites still to come. Never saved. */
+  surge: { kind: 'felling' | 'vein' | 'frenzy'; ticks: number; empowered: boolean; casts?: number } | null;
   /** Gathering state that must survive a save. Forestry: each ancient grove's circuit — per tree, ticks cut in its current window and ticks left to regrow — and the tree being worked. */
   gather: { forestry: { groves: Record<ActionId, { at: number; trees: { cut: number; regrow: number }[] }> } };
   combat: CombatSettings;

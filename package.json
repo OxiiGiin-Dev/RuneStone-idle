@@ -9,7 +9,7 @@
     "build": "bun tools/build.ts",
     "preview": "bun tools/serve.ts",
     "typecheck": "tsc -p .",
-    "test": "bun tools/sim.ts && bun tools/pacing.ts && bun tools/balance/forestry.ts --quiet && bun tools/balance/quarrying.ts --quiet && bun tools/art/check.ts",
+    "test": "bun tools/sim.ts && bun tools/pacing.ts && bun tools/balance/forestry.ts --quiet && bun tools/balance/quarrying.ts --quiet && bun tools/balance/angling.ts --quiet && bun tools/balance/angling-runtime.ts --quiet && bun tools/art/check.ts",
     "test:browser": "bun tools/build.ts && bun tools/browser-tests.ts",
     "art:emblems": "bun tools/art/emblems.ts && bun tools/art/sync.ts",
     "art:import": "bun tools/art/import.ts",

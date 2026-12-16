@@ -98,7 +98,8 @@ const MOD_KEYS: (keyof StatMods)[] = ['toHit', 'toHitMelee', 'toHitRanged', 'toH
   'forestrySpeedPct', 'forestryChancePct', 'nestPct', 'groveRegrowPct', 'fellingMult', 'extraLogPct', 'forestryXpPct', 'vineXpPct', 'groveExtraLogPct', 'groveXpPct', 'mineDmgPct', 'minePen', 'mineCritPts', 'mineCritDmgPct', 'staminaCostPct', 'staminaRegenPct', 'veinMult', 'surgeStrikeMult', 'extraOrePct', 'quarryingXpPct', 'runestoneYieldPct', 'gemFindPct', 'focusXpPct', 'vineNestPct', 'groveWindowPct', 'heartwoodPct', 'quarryingSpeedPct', 'forgingSpeedPct', 'relicFindPct', 'foodSavePct', 'regenPct',
   'junkReducePct', 'rareComponentPct', 'machineSpeedPct', 'itemXpPct', 'chargeSavePct', 'skillingXpPct', 'combatXpPct', 'draughtDurationPct',
   'damagePct', 'damagePctMelee', 'damagePctRanged', 'damagePctMagic', 'saveFortitude', 'saveReflex', 'saveWill', 'spellDc', 'specialResist',
-  'skillSpeedPct', 'artisanXpPct', 'doubleCraftPct', 'bountyXpPct', 'clueDropPct', 'surgeRatePct'];
+  'skillSpeedPct', 'artisanXpPct', 'doubleCraftPct', 'bountyXpPct', 'clueDropPct', 'surgeRatePct',
+  'anglingBitePct', 'anglingPowerPct', 'anglingXpPct', 'frenzyMult', 'frenzyCasts', 'lineStrength', 'treasurePct', 'pearlPct', 'oilPct'];
 export type Mods = Required<StatMods>;
 
 /** Sum every modifier source: worn gear, active buffs, slotted Relic Powers, earned skill
@@ -167,7 +168,7 @@ export const milestoneXpPct = (s: PlayerState, skill: SkillId) => {
   return MILESTONE_XP_PCT * ((xp >= XP_TABLE[25] ? 1 : 0) + (xp >= XP_TABLE[50] ? 1 : 0) + (xp >= XP_TABLE[75] ? 1 : 0));
 };
 /** The Completionist Blessing's +% XP, for skills that are not combat skills. */
-const skillingXp = (skill: SkillId, mods: Mods) => (COMBAT_SKILL_IDS.includes(skill) ? mods.combatXpPct : mods.skillingXpPct + (skill === 'forestry' ? mods.forestryXpPct : skill === 'quarrying' ? mods.quarryingXpPct : 0)) / 100;
+const skillingXp = (skill: SkillId, mods: Mods) => (COMBAT_SKILL_IDS.includes(skill) ? mods.combatXpPct : mods.skillingXpPct + (skill === 'forestry' ? mods.forestryXpPct : skill === 'quarrying' ? mods.quarryingXpPct : skill === 'angling' ? mods.anglingXpPct : 0)) / 100;
 /** The War Room's combat XP, for callers that pass their own global multiplier. */
 export const combatXp = (mods: Mods) => mods.combatXpPct / 100;
 /** Everything that scales XP in one skill right now. The rate previews use it, and `addXp` applies exactly the same sum, so a preview and the ticks agree. */
@@ -230,7 +231,7 @@ export function newPlayer(now = Date.now()): PlayerState {
     skills, gc: 25, bountyMarks: 0,
     vault: { hearth_bread: 12, teleport_stone: 1, vial_of_water: 100 },
     equipment: { weapon: 'bronze_shortsword', offhand: null, head: null, body: null, legs: null, amulet: null, ring: null, ammo: null },
-    toolbelt: { hatchet: 'bronze_hatchet', pickaxe: 'bronze_pickaxe', mattock: 'bronze_mattock', rod: 'ash_rod', harpoon: null, pouch: null }, bait: null,
+    toolbelt: { hatchet: 'bronze_hatchet', pickaxe: 'bronze_pickaxe', mattock: 'bronze_mattock', rod: 'ash_rod', harpoon: null, pouch: null, rig: null }, bait: null,
     familiar: null, familiarAuto: true, contentPhase: 2,
     log: {}, capes: { completionist: false, trimmed: false },
     sky: { crew: [], tavern: [], ships: [], board: [], boardAt: 0, nextId: 1, chimes: 0, distance: 0, fragments: {}, blueprints: {}, stories: {}, lifeboat: false, started: false, pocket: { id: null, on: true }, charge: {} },

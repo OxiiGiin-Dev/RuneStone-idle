@@ -11,6 +11,7 @@ import { GOODS, SET_SLOTS, SKY_TROPHY, SUPERIOR_SETS } from './skyport';
 import { casketId, CLUE_DROP, clueId, FORTUNATE, MEGA, SIGILS, TRAIL_TIERS } from './trails';
 import { FORESTRY, hatchetPower, treeConstant } from './forestry';
 import { durabilityOf, GEODES, MINE_SPECS, mineXp, PICKAXE_STATS, QUARRY } from './quarrying';
+import { BOTTLE, buildSpots, CAST_TICKS, FINDS, PEARL_CONVERT, RIG_COST, RIG_IDS, RIG_RECIPE, RIGS, rigItemId, ROMAN, toolStats, type Spot } from './angling';
 
 /* ============================================================================
  * Item + recipe registries.
@@ -235,8 +236,8 @@ METALS.forEach(m => {
   forge('pickaxe', 'Pickaxe', 2, 2, 'Tools', { category: 'tool', icon: 'pickaxe', tool: { slot: 'pickaxe', skill: 'quarrying', level: m.level, mineDmg: PICKAXE_STATS[m.id].dmg, minePen: PICKAXE_STATS[m.id].pen },
     desc: `Mining damage ${PICKAXE_STATS[m.id].dmg} (rolls ${Math.round(QUARRY.roll[0] * PICKAXE_STATS[m.id].dmg)}–${Math.round(QUARRY.roll[1] * PICKAXE_STATS[m.id].dmg)}), penetration ${PICKAXE_STATS[m.id].pen}.` });
   forge('mattock', 'Mattock', 2, 3, 'Tools', { category: 'tool', icon: 'mattock', tool: { slot: 'mattock', skill: 'relicLore', level: m.level } });
-  forge('harpoon', 'Harpoon', 2, 2, 'Tools', { category: 'tool', icon: 'harpoon', tool: { slot: 'harpoon', skill: 'angling', level: m.level, doublePct: 2.5 * t },
-    desc: `Deep-sea and rift tackle. ${2.5 * t}% chance of a double catch.` });
+  forge('harpoon', 'Harpoon', 2, 2, 'Tools', { category: 'tool', icon: 'harpoon', tool: { slot: 'harpoon', skill: 'angling', level: m.level },
+    desc: `Deep-sea and rift tackle. Landing power ${toolStats('harpoon', m.level).power}, line strength ${toolStats('harpoon', m.level).strength}.` });
 
   // Artificing: runic arrows, 15 per bar.
   crafted({ id: m.id + '_arrows', name: `${m.name} Runic Arrows`, category: 'ammo', tab: 'gear', tier: t, icon: 'arrow', tint: m.tint,
@@ -295,7 +296,7 @@ TIMBERS.forEach(t => {
     equip: { slot: 'weapon', reqs: { marksmanship: t.level }, weapon: { style: 'ranged', dice: t.bow[0], bonus: t.bow[1], twoHanded: true, damageType: 'physical', usesAmmo: true, verb: 'looses at' }, mods: t.perk }, desc: t.perk ? '+1 to every saving throw.' : undefined },
     { skill: 'artificing', group: 'Bows', level: t.level, xp: t.xp, ticks: 4, inputs: [one(logId(t), 2)] });
   crafted({ id: t.id + '_rod', name: `${t.name} Rod`, category: 'tool', tab: 'gear', tier: t.tier, icon: 'rod', tint: t.tint,
-    tool: { slot: 'rod', skill: 'angling', level: t.level, doublePct: 2.5 * t.tier }, desc: `Freshwater, coastal and rift-pool tackle. ${2.5 * t.tier}% chance of a double catch.` },
+    tool: { slot: 'rod', skill: 'angling', level: t.level }, desc: `Freshwater, coastal and rift-pool tackle. Landing power ${toolStats('rod', t.level).power}, line strength ${toolStats('rod', t.level).strength}.` },
     { skill: 'artificing', group: 'Tackle', level: Math.min(99, t.level + 1), xp: t.xp, ticks: 4, inputs: [one(logId(t), 2), one('linen_bolt')] });
   crafted({ id: t.id + '_staff', name: `${t.name} Staff`, category: 'weapon', tab: 'gear', tier: t.tier, icon: 'staff', tint: t.tint,
     equip: { slot: 'weapon', reqs: { arcana: t.level }, weapon: { style: 'magic', dice: t.staff[0], bonus: t.staff[1], twoHanded: true, damageType: 'arcane', verb: 'hurls a runic dart at' } } },
@@ -406,7 +407,7 @@ const SITES: { id: string; name: string; level: number; xp: number; ticks: numbe
     { key: 'tally_stones', name: 'Tally Stones', power: 'Bountiful Tally', desc: '10% chance of a second log, ore or fish when gathering.', mods: { doubleGatherPct: 10 }, icon: 'ore' } ] },
   { id: 'scriptorium', name: 'Drowned Scriptorium', level: 20, xp: 30, ticks: 6, restoreXp: 800, relicValue: 600, tier: 3, tint: '#5FA8D3', soil: 'Silted Loam', material: 'Vellum Scrap', relics: [
     { key: 'lectors_tome', name: "Lector's Tome", power: 'Patient Study', desc: '+4% XP in every skill.', mods: { xpPct: 4 }, icon: 'scroll' },
-    { key: 'brass_astrolabe', name: 'Brass Astrolabe', power: 'Auspicious Hour', desc: 'Felling Focus and Vein Surges strike twice as often.', mods: { surgeMult: 1 }, icon: 'target' } ] },
+    { key: 'brass_astrolabe', name: 'Brass Astrolabe', power: 'Auspicious Hour', desc: 'Felling Focus, Vein Surges and Feeding Frenzies strike twice as often.', mods: { surgeMult: 1 }, icon: 'target' } ] },
   { id: 'foundry', name: 'Ember Foundry Ruins', level: 40, xp: 65, ticks: 7, restoreXp: 1900, relicValue: 2000, tier: 5, tint: '#F2683C', soil: 'Cinder Grit', material: 'Slag-glass', relics: [
     { key: 'forge_censer', name: 'Forge Censer', power: 'Lingering Embers', desc: 'Each log burned grants twice as much Warmth time.', mods: { warmthMult: 1 }, icon: 'flame' },
     { key: 'duelist_signet', name: "Duelist's Signet", power: "Duelist's Poise", desc: '+1 to all attack rolls.', mods: { toHit: 1 }, icon: 'sword' } ] },
@@ -466,16 +467,17 @@ for (const f of FISH) {
   item({ id: f.id, name: 'Raw ' + f.name, category: 'fish', tab: 'materials', tier: f.tier, value: f.value, icon: 'fish', tint: f.tint, buyable: true, desc: 'Cook it with Provisioning.' });
   action({ id: 'fish_' + f.id, skill: 'angling', group: f.water, name: f.name, mode: 'gather', level: f.level, xp: f.xp, ticks: f.ticks,
     outputs: [one(f.id)], toolSlot: f.tool, icon: 'fish', tint: f.tint, desc: `${f.spot} · ${f.tool}`,
-    drops: [drop('sunken_casket', f.casket), ...(f.pearl ? [drop('pearl_fragment', f.pearl)] : [])] });
+    drops: [drop('sunken_casket', f.casket), ...(f.pearl ? [drop('pearl_fragment', f.pearl)] : []), drop('message_bottle', FINDS.bottle), drop('prize_' + f.id, FINDS.prize)] });
+  item({ id: 'prize_' + f.id, name: 'Prize ' + f.name, category: 'trophy', tab: 'relics', tier: f.tier, value: 1, icon: 'fish', tint: f.tint, noSell: true, desc: `A trophy catch from ${f.spot}: about one landed fish in two thousand.` });
   crafted({ id: 'cooked_' + f.id, name: 'Cooked ' + f.name, category: 'food', tab: 'supplies', tier: f.tier, icon: 'cooked', tint: f.tint, food: { heal: f.heal }, desc: `A ration for auto-eat. Restores ${f.heal} HP.` },
     { skill: 'provisioning', group: 'Rations', mode: 'cook', level: f.level, xp: f.cookXp, ticks: 3, inputs: [one(f.id)], burn: RATION_BURN });
 }
 
-// Bait: selected on the toolbelt, one used per catch.
-item({ id: 'marsh_grubs', name: 'Marsh Grubs', category: 'bait', tab: 'supplies', tier: 1, value: 2, icon: 'bait', tint: '#B08968', buyable: true, bait: { speedPct: 8 }, desc: 'Bait: +8% catch speed. One is used per catch.' });
-crafted({ id: 'silvered_spinner', name: 'Silvered Spinner', category: 'bait', tab: 'supplies', tier: 2, icon: 'bait', tint: '#C7D0D9', bait: { doublePct: 6 }, desc: 'Bait: +6% chance of a double catch. One is used per catch.' },
+// Bait: selected on the toolbelt, one used for each fish landed.
+item({ id: 'marsh_grubs', name: 'Marsh Grubs', category: 'bait', tab: 'supplies', tier: 1, value: 2, icon: 'bait', tint: '#B08968', buyable: true, bait: { bitePct: 8 }, desc: 'Bait: +8% bite chance. One is used for each fish you land.' });
+crafted({ id: 'silvered_spinner', name: 'Silvered Spinner', category: 'bait', tab: 'supplies', tier: 2, icon: 'bait', tint: '#C7D0D9', bait: { extraPct: 6 }, desc: 'Bait: +6% chance of an extra fish. One is used for each fish you land.' },
   { skill: 'artificing', group: 'Tackle', level: 20, xp: 45, ticks: 4, inputs: [one('iron_bar')], qty: 20 });
-crafted({ id: 'pearl_lure', name: 'Pearl Lure', category: 'bait', tab: 'supplies', tier: 4, icon: 'bait', tint: '#F4EDE4', bait: { speedPct: 10, rarePct: 100 }, desc: 'Bait: +10% catch speed, and rare catches are twice as likely. One is used per catch.' },
+crafted({ id: 'pearl_lure', name: 'Pearl Lure', category: 'bait', tab: 'supplies', tier: 4, icon: 'bait', tint: '#F4EDE4', bait: { bitePct: 10, rareMult: FINDS.lureRareMult }, desc: 'Bait: +10% bite chance, and caskets, pearls, bottles and prizes are twice as likely. One is used for each fish you land.' },
   { skill: 'artificing', group: 'Tackle', level: 40, xp: 120, ticks: 4, inputs: [one('pearl_fragment'), one('linen_bolt')], qty: 12 });
 
 // Pantry staples: the Innkeeper sells them through the Exchange.
@@ -524,10 +526,6 @@ POTION_FAMILIES.push(feastFamily);
 item({ id: 'angling_cape', name: 'Skillcape of Angling', category: 'trophy', tab: 'relics', tier: 8, value: 9900, icon: 'cape', tint: '#5FA8D3', desc: 'Awarded at Angling 99. Its perk is always active.' });
 item({ id: 'provisioning_cape', name: 'Skillcape of Provisioning', category: 'trophy', tab: 'relics', tier: 8, value: 9900, icon: 'cape', tint: '#E07A5F', desc: 'Awarded at Provisioning 99. Its perk is always active.' });
 export const MILESTONES: MilestoneDefinition[] = [
-  { id: 'angling_25', skill: 'angling', level: 25, name: 'Patient Cast', desc: '+5% catch speed.', mods: { anglingSpeedPct: 5 } },
-  { id: 'angling_50', skill: 'angling', level: 50, name: 'Sea Legs', desc: '+5% chance of a double catch.', mods: { doubleCatchPct: 5 } },
-  { id: 'angling_75', skill: 'angling', level: 75, name: 'Treasure Sense', desc: 'Sunken Caskets and Pearl Fragments turn up 50% more often.', mods: { rareCatchPct: 50 } },
-  { id: 'angling_99', skill: 'angling', level: 99, name: 'Skillcape of Angling', desc: '+10% catch speed, +10% double-catch chance, and bait is never used up.', mods: { anglingSpeedPct: 10, doubleCatchPct: 10, baitSavePct: 100 }, cape: 'angling_cape' },
   { id: 'provisioning_25', skill: 'provisioning', level: 25, name: 'Steady Hands', desc: 'Burn chance reduced by 5 percentage points.', mods: { burnReducePct: 5 } },
   { id: 'provisioning_50', skill: 'provisioning', level: 50, name: 'Second Helpings', desc: 'Everything you eat heals 10% more.', mods: { foodHealPct: 10 } },
   { id: 'provisioning_75', skill: 'provisioning', level: 75, name: 'Banquet Master', desc: 'Feast buffs last 50% longer.', mods: { feastDurationPct: 50 } },
@@ -833,6 +831,11 @@ for (const a of Object.values(ACTIONS)) {
   const bonus = a.inputs?.some(i => BOSS_PARTS.includes(i.item)) ? BOSS_RECIPE_BONUS : 1;
   a.xp = tenth(targetRate(fam[0], a.level) * fam[1] * bonus * (a.chop?.share ?? 1) / paceActionsPerHour(a));
 }
+// Angling: every fish action is a fishing spot on the cast → bite → land model (data/angling.ts). A cast every CAST_TICKS ticks; XP per fish priced so the spot
+// sits on the gathering curve at its own level (the calculator prices it the same way).
+export const SPOTS: Spot[] = buildSpots(FISH, TIMBERS.map(t => t.level), METALS.map(m => m.level));
+export const SPOT: Record<string, Spot> = Object.fromEntries(SPOTS.map(s => [s.id, s]));
+for (const sp of SPOTS) { const a = ACTIONS[sp.id]; a.ticks = CAST_TICKS; a.xp = sp.xp; }
 // A restoration pays for the digging behind it: together they sit on the gathering curve.
 for (const a of Object.values(ACTIONS)) {
   if (a.mode !== 'restore') continue;
@@ -844,6 +847,8 @@ for (const a of Object.values(ACTIONS)) {
 item({ id: 'forestry_cape', name: 'Skillcape of Forestry', category: 'trophy', tab: 'relics', tier: 8, value: 9900, icon: 'cape', tint: '#7FB069', desc: 'Awarded at Forestry 99. Its perk is always active.' });
 item({ id: 'quarrying_cape', name: 'Skillcape of Quarrying', category: 'trophy', tab: 'relics', tier: 8, value: 9900, icon: 'cape', tint: '#B9C0C7', desc: 'Awarded at Quarrying 99. Its perk is always active.' });
 MILESTONES.push(
+  // Angling likewise: the Tidekeeper's Guild replaces the 25/50/75 milestones; the cape stays, with new perks (bait is no longer free).
+  { id: 'angling_99', skill: 'angling', level: 99, name: 'Skillcape of Angling', desc: 'Feeding Frenzies start 50% more often, and a 5% chance of an extra fish.', mods: { frenzyMult: 0.5, doubleCatchPct: 5 }, cape: 'angling_cape' },
   // Quarrying likewise: no automatic 25/50/75 milestones (the Stonewright's Hall replaces them); the cape stays.
   { id: 'quarrying_99', skill: 'quarrying', level: 99, name: 'Skillcape of Quarrying', desc: 'Vein Surges start 50% more often, and a 5% chance of an extra ore.', mods: { veinMult: 0.5, extraOrePct: 5 }, cape: 'quarrying_cape' },
   // Forestry has no automatic 25/50/75 milestones: its permanent upgrades are bought in the Forester's Lodge (data/shops.ts). The cape stays.
@@ -951,6 +956,30 @@ const blow = (id: string, level: number, inputs: ItemStack[], qty: number, desc:
 blow('vial_of_water', 1, [one('fine_ash', 2)], 3, 'Fine Ash, melted to glass and filled: 3 vials');
 blow('crystal_vial_of_water', 45, [one('vial_of_water', 4), one('topaz')], 4, 'Four glass vials faced with ground Topaz: 4 runic crystal vials');
 blow('aether_flask_of_water', 75, [one('runic_ore'), one('aether_silk')], 4, 'Runic Ore glass sealed with Aether-Silk: 4 flasks');
+// Angling finds and Tackle Rigging (data/angling.ts). Tide Pearls come with Angling XP and are never bought or sold; rigs are crafted with Artificing, fit one rig slot
+// and are reusable: crafting a tier consumes the rig below it. A rig's effect is capped by the rod or harpoon in use (RIG_TOOL_LEVEL).
+item({ id: 'tide_pearl', name: 'Tide Pearl', category: 'gem', tab: 'materials', tier: 6, value: 5 * 60, icon: 'pearl', tint: '#7FD6E6', noSell: true,
+  desc: 'A rare pearl that comes with Angling XP at coastal spots and deeper. Artificers set it into Tackle Rigs. It can never be bought or sold.' });
+buff({ id: 'fair_winds', name: 'Fair Winds', kind: 'potion', mods: { anglingBitePct: BOTTLE.bitePct }, icon: 'flask', tint: '#BFE3FF', desc: `+${BOTTLE.bitePct}% bite chance while Angling` });
+item({ id: 'message_bottle', name: 'Message in a Bottle', category: 'misc', tab: 'supplies', tier: 3, value: 1, icon: 'flask', tint: '#BFE3FF', noSell: true, potion: { buff: 'fair_winds', ticks: BOTTLE.ticks },
+  desc: `A sealed bottle washed up in the nets. Open it for ${BOTTLE.ticks / 100} minutes of +${BOTTLE.bitePct}% bite chance while Angling.` });
+const RIG_ART: Record<string, [string, string]> = { steady: ['Landing reliability', '#7FB069'], trolling: ['Bite behaviour', '#5FA8D3'], baitkeeper: ['Bait efficiency', '#B08968'], glimmer: ['Rare catches', '#F5B942'] };
+const rigLines = (id: string, tier: number) => { const r = RIGS[id as keyof typeof RIGS].tiers[tier].mods, x = RIGS[id as keyof typeof RIGS].tiers[tier];
+  return id === 'steady' ? `a lost fish gets a second landing roll ${r.steadyPct}% of the time`
+    : id === 'trolling' ? `${r.bitePct}% more bites, and ${r.trollPct} points of bycatch go to the spot's own fish`
+    : id === 'baitkeeper' ? `bait works ${r.baitPotencyPct}% harder and is used ${x.baitUsePct}% less often`
+    : `rare finds (not Tide Pearls) are ${Math.round((x.findMult - 1) * 100)}% more likely`; };
+for (const id of RIG_IDS) for (let tier = 0; tier < 3; tier++) {
+  const rc = RIG_RECIPE[tier], inputs = [one('tide_pearl', RIG_COST[tier]), ...(tier ? [one(rigItemId(id, tier - 1))] : []), ...rc.mats.map(([m, q]) => one(m, q))];
+  crafted({ id: rigItemId(id, tier), name: `${RIGS[id].name} ${ROMAN[tier]}`, category: 'tool', tab: 'gear', tier: 4 + tier * 2, icon: 'rod', tint: RIG_ART[id][1], noSell: true,
+    tool: { slot: 'rig', skill: 'angling', level: 1, rig: { id, tier } },
+    desc: `${RIG_ART[id][0]}: ${rigLines(id, tier)}. Fits the rig slot and works on any rod or harpoon of level ${[30, 54, 72][tier]} or better (an older tool uses the best tier it allows). Never bought or sold; crafting the next tier consumes this one.` },
+    { skill: 'artificing', group: 'Rigging', level: rc.level, xp: 1, ticks: 4, inputs });
+  const a = ACTIONS['make_' + rigItemId(id, tier)]; a.xp = tenth(targetRate('artisan', a.level) * 0.7 / paceActionsPerHour(a));   // after the pacing pass: on the artisan curve, under it like Glassblowing
+}
+action({ id: 'grind_tide_pearl', skill: 'artificing', group: 'Rigging', name: 'Grind a Tide Pearl', mode: 'craft', level: PEARL_CONVERT.level, xp: 1, ticks: 4, inputs: [one('tide_pearl')], outputs: [one('pearl_fragment', PEARL_CONVERT.fragments)],
+  icon: 'pearl', tint: '#F4EDE4', desc: `One Tide Pearl ground into ${PEARL_CONVERT.fragments} Pearl Fragments (one way)` });
+{ const a = ACTIONS.grind_tide_pearl; a.xp = tenth(targetRate('artisan', a.level) * 0.7 / paceActionsPerHour(a)); }
 // Where the skilling secondaries come from: by-products of ordinary work, banked as you work.
 ACTIONS.mine_copper_ore.drops = [...(ACTIONS.mine_copper_ore.drops ?? []), drop('copper_sliver', 0.3)];
 for (const a of Object.values(ACTIONS)) {
