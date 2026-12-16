@@ -29,63 +29,91 @@ export const NO_EXTRA: Extra = { baitSavePct: 0, casketPct: 0, pearlPct: 0, oilP
 function rng(seed: number) { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 const fishRow = (id: string) => FISH.find(f => f.id === id)!;
 
+/** Tide Pearls (proposed): a landed fish at a spot of level 35 or more yields one with chance (its base XP) / TIDE_XP, so pearls
+ *  come with XP, not with time: every build earns about the same number on the way to 99. No bonus changes the chance. */
+export const TIDE_XP = 130000, TIDE_MIN_SPOT = 35;
+/** Rig costs in Tide Pearls (each tier consumes the one before) and the order a player builds them in the climb. */
+export const RIG_COST = [3, 6, 12];
+export interface RigPlan { order: A.RigId[] }
 export interface RunOpts { level?: number; spot?: A.Spot; mods: A.Mods | ((L: number) => A.Mods); active: boolean; bait?: Bait['id']; lureStock?: 'infinite' | 'self'; extra?: Extra;
-  ticks?: number; toXp?: number; startLevel?: number; seed?: number; tool?: (L: number, s: A.Spot) => A.Tool; capeAt99?: boolean }
+  ticks?: number; toXp?: number; startLevel?: number; seed?: number; tool?: (L: number, s: A.Spot) => A.Tool; capeAt99?: boolean;
+  /** A fixed rig and tier (tier still limited by the tool), or a plan: build rigs from Tide Pearls as they come and use the best XP rig owned. */
+  rig?: { id: A.RigId; tier: number } | RigPlan }
 export interface RunOut { ticks: number; xp: number; casts: number; bites: number; landed: number; fish: number; frenzies: number; seized: number; blocked: number;
-  empowered: number; caskets: number; pearls: number; oil: number; baitUsed: number; lureTicks: number; levelTicks: Record<number, number>; gc: number }
+  empowered: number; caskets: number; pearls: number; oil: number; baitUsed: number; lureTicks: number; levelTicks: Record<number, number>; gc: number;
+  bottles: number; prizes: number; tide: number; rigsAt: string[] }
 
 /** Simulates tick by tick. Fixed level and spot (level/spot/ticks), or a 1→toXp climb that picks the best spot by the calculator's preview each level. */
 export function run(o: RunOpts): RunOut {
   const r = rng(o.seed ?? 12345), ex = o.extra ?? NO_EXTRA;
   const climbing = o.toXp !== undefined;
   let L = o.level ?? o.startLevel ?? 1, xp = climbing ? XP_TABLE[L] : 0;
-  const out: RunOut = { ticks: 0, xp: 0, casts: 0, bites: 0, landed: 0, fish: 0, frenzies: 0, seized: 0, blocked: 0, empowered: 0, caskets: 0, pearls: 0, oil: 0, baitUsed: 0, lureTicks: 0, levelTicks: {}, gc: 0 };
+  const out: RunOut = { ticks: 0, xp: 0, casts: 0, bites: 0, landed: 0, fish: 0, frenzies: 0, seized: 0, blocked: 0, empowered: 0, caskets: 0, pearls: 0, oil: 0, baitUsed: 0, lureTicks: 0, levelTicks: {}, gc: 0,
+    bottles: 0, prizes: 0, tide: 0, rigsAt: [] };
+  // rigs: a fixed one, or built from Tide Pearls in plan order (owned tier per family, -1 = none)
+  const owned: Record<string, number> = { steady: -1, trolling: -1, baitkeeper: -1, glimmer: -1 };
+  let tideBank = 0;
+  const plan = o.rig && 'order' in o.rig ? o.rig : null;
+  if (o.rig && !plan) owned[(o.rig as any).id] = (o.rig as any).tier;
+  const build = () => { if (!plan) return; for (;;) { const fam = plan.order.find(f => owned[f] < 2); if (!fam) return; const next = owned[fam] + 1;
+      if (tideBank < RIG_COST[next]) return; tideBank -= RIG_COST[next]; owned[fam] = next; out.rigsAt.push(`${A.RIGS[fam].name} ${['I', 'II', 'III'][next]} at ${L}`); } };
+  let rig: { id: A.RigId; tier: number } | null = null;
+  const chooseRig = () => { const cands = (Object.keys(owned) as A.RigId[]).filter(f => owned[f] >= 0 && f !== 'glimmer').map(f => ({ id: f, tier: Math.min(owned[f], A.rigTierFor(tool.level, 2)) })).filter(r => r.tier >= 0);
+    if (!plan && o.rig) { const r = o.rig as { id: A.RigId; tier: number }; const tier = Math.min(r.tier, A.rigTierFor(tool.level, 2)); rig = tier >= 0 ? { id: r.id, tier } : null; return; }
+    rig = cands.sort((a, b) => A.rate(L, spot, A.add(m, A.RIGS[b.id].tiers[b.tier].mods), o.active).xp - A.rate(L, spot, A.add(m, A.RIGS[a.id].tiers[a.tier].mods), o.active).xp)[0] ?? null; };
   let lures = o.lureStock === 'self' ? 0 : Infinity;
   let prog = 0, window = 0, empowered = 0;
   const modsAt = (lv: number) => { const m = typeof o.mods === 'function' ? o.mods(lv) : o.mods; return o.capeAt99 && lv >= 99 ? A.add(m, { frenzyFreqPct: 50, extraPct: 5 }) : m; };
   let m = modsAt(L), spot = o.spot ?? A.best(L, m, o.active).s, tool = (o.tool ?? ((lv, s) => A.toolAt(s.slot, lv)))(L, spot);
   const spotFor = (lv: number) => o.spot ?? A.best(lv, modsAt(lv), o.active).s;
   const T = o.ticks ?? Infinity;
+  let mr = m;   // the mods with the rig in
+  const applyRig = () => { chooseRig(); mr = rig ? A.add(m, A.RIGS[rig.id].tiers[rig.tier].mods) : m; };
+  applyRig();
   while (out.ticks < T && (!climbing || xp < o.toXp!)) {
     out.ticks++;
     if (window > 0 && --window === 0) { /* an unseized Frenzy closes */ }
     const baitOn = (o.bait ?? 'none') !== 'none' && lures > 0, bait = baitOn ? BAITS[o.bait!] : BAITS.none;
     if (bait.id === 'lure') out.lureTicks++;
-    prog += Math.min(A.TUNE.CAST_CAP, 1 + A.TUNE.SPEED_CONV * m.speedPct / 100);
+    prog += Math.min(A.TUNE.CAST_CAP, 1 + A.TUNE.SPEED_CONV * mr.speedPct / 100);
     if (prog < 4) continue;
     prog -= 4; out.casts++;
     const free = window === 0 && empowered === 0;
     let bit: boolean;
     if (empowered > 0) { empowered--; out.empowered++; bit = true; }
-    else bit = r() < A.bite(spot, tool, A.add(m, { bitePct: bait.bitePct }));
+    else bit = r() < A.bite(spot, tool, A.add(mr, { baitBitePct: bait.bitePct }));
     if (bit) {
       out.bites++;
-      const by = spot.bycatch && r() < A.BYCATCH_SHARE, fishId = by ? spot.bycatch! : spot.fish;
-      if (r() < A.land(L, fishId, tool, m)) {
+      const by = spot.bycatch && r() < Math.max(0, A.BYCATCH_SHARE - (mr.trollPct ?? 0) / 100), fishId = by ? spot.bycatch! : spot.fish;
+      if (r() < A.land(L, fishId, tool, mr)) {
         out.landed++;
-        const proc = r() < m.xpMult - 1 ? 2 : 1;   // a double action: double XP and, for gathering, double fish
-        const gain = A.xpPer(A.SPOTS.find(s => s.fish === fishId)!) * (1 + m.xpPct / 100) * proc;
+        const proc = r() < mr.xpMult - 1 ? 2 : 1;   // a double action: double XP and, for gathering, double fish
+        const baseXp = A.xpPer(A.SPOTS.find(s => s.fish === fishId)!), gain = baseXp * (1 + mr.xpPct / 100) * proc;
         xp += gain; out.xp += gain;
-        const n = proc + (r() < (m.extraPct + bait.extraPct) / 100 ? 1 : 0);
+        const n = proc + (r() < (mr.extraPct + bait.extraPct * (1 + (mr.baitPotencyPct ?? 0) / 100)) / 100 ? 1 : 0);
         out.fish += n; out.gc += n * fishRow(fishId).value;
-        if (baitOn && !(r() < ex.baitSavePct / 100)) { out.baitUsed++; lures--; }
+        const rigTier = rig ? A.RIGS[rig.id].tiers[rig.tier] : null, useCut = rigTier?.baitUsePct ?? 0, fm = rigTier?.findMult ?? 1;
+        if (baitOn && !(r() < 1 - (1 - ex.baitSavePct / 100) * (1 - useCut / 100))) { out.baitUsed++; lures--; }
         const f = fishRow(fishId);
-        if (r() < f.casket * rareScale() * bait.rareMult * (1 + ex.casketPct / 100)) out.caskets++;
-        if (f.pearl && r() < f.pearl * pearlScale() * bait.rareMult * (1 + ex.pearlPct / 100)) { out.pearls++; if (o.lureStock === 'self') lures += LURES_PER_PEARL; }
-        if (f.level >= 40 && r() < OIL * rareScale() * (1 + ex.oilPct / 100)) out.oil++;
+        if (r() < f.casket * rareScale() * bait.rareMult * fm * (1 + ex.casketPct / 100)) out.caskets++;
+        if (f.pearl && r() < f.pearl * pearlScale() * bait.rareMult * fm * (1 + ex.pearlPct / 100)) { out.pearls++; if (o.lureStock === 'self') lures += LURES_PER_PEARL; }
+        if (f.level >= 40 && r() < OIL * rareScale() * fm * (1 + ex.oilPct / 100)) out.oil++;
+        if (r() < (1 / 600) * bait.rareMult * fm) out.bottles++;
+        if (r() < (1 / 2000) * bait.rareMult * fm) out.prizes++;
+        if (spot.level >= TIDE_MIN_SPOT && r() < baseXp / TIDE_XP) { out.tide++; tideBank++; build(); applyRig(); }
       }
     }
     // Feeding Frenzy: rolled only on a free cast; one at a time
     if (free) {
-      if (r() < A.FRENZY.chance * (1 + m.frenzyFreqPct / 100)) {
+      if (r() < A.FRENZY.chance * (1 + mr.frenzyFreqPct / 100)) {
         out.frenzies++;
-        if (o.active) { out.seized++; empowered = A.FRENZY.casts + m.frenzyCasts; } else window = A.FRENZY.ticks;
+        if (o.active) { out.seized++; empowered = A.FRENZY.casts + mr.frenzyCasts; } else window = A.FRENZY.ticks;
       }
     } else out.blocked++;
     if (climbing) {
       while (L < 99 && xp >= XP_TABLE[L + 1]) {
         out.levelTicks[L] = out.ticks; L++;
-        m = modsAt(L); spot = spotFor(L); tool = (o.tool ?? ((lv, s) => A.toolAt(s.slot, lv)))(L, spot);
+        m = modsAt(L); spot = spotFor(L); tool = (o.tool ?? ((lv, s) => A.toolAt(s.slot, lv)))(L, spot); applyRig();
       }
     }
   }
@@ -95,7 +123,7 @@ const hrs = (t: number) => t / 6000;
 
 if (import.meta.main) {
   const P = { bare: A.NONE, opt: A.add(A.profile('full', { sanctum: 5, draught: 'artisans_haste' }), A.guildMods()) };
-  const lure = { bitePct: 10 };
+  const lure = { baitBitePct: 10 };
   const optAt = new Map<number, A.Mods>();
   const optL = (L: number) => { if (!optAt.has(L)) optAt.set(L, A.add(A.profile('full', { sanctum: 5, draught: 'artisans_haste' }, L), A.guildMods())); return optAt.get(L)!; };
 
@@ -146,7 +174,7 @@ if (import.meta.main) {
 
   // ================================================================ 3. the Guild, upgrade by upgrade, in ticks
   log('\n== 3. Tidekeeper\'s Guild in real ticks: each upgrade at full rank against none (strongest idle at 99, Kraken, Pearl Lures, everything else in place) ==');
-  const base = A.add(A.add(P.opt, lure), { frenzyFreqPct: 50 });   // the cape is worn at 99
+  const base = A.add(P.opt, { frenzyFreqPct: 50 });   // the cape is worn at 99; Pearl Lures come in as real bait (bait: 'lure'), not as a modifier
   const fullEx: Extra = { baitSavePct: 20, casketPct: 20, pearlPct: 20, oilPct: 30 };
   const T3 = 600000;
   const ref = { idle: run({ level: 99, spot: top, mods: base, active: false, ticks: T3, seed: 31, bait: 'lure', lureStock: 'self', extra: fullEx }),
@@ -188,6 +216,73 @@ if (import.meta.main) {
   log(`  one tier behind costs at most ${pc(1 - worstOlder, 0)} of the XP at a spot's own level`);
   { const s = top, best = A.HARPOONS[A.HARPOONS.length - 1];
     log(`  Kraken at 99: weight ${A.weight(s.fish)} against the best harpoon's ${best.strength}: ${pc(A.land(99, s.fish, best, A.NONE))} landed; with Heavy Line 5 (+10) ${pc(A.land(99, s.fish, best, A.add(A.NONE, { strength: 10 })))}; with 16 more it would be ${pc(A.land(99, s.fish, best, A.add(A.NONE, { strength: 16 })))}`); }
+
+  // ================================================================ 7. Tackle Rigging: each rig at tier III, real ticks
+  log('\n== 7. Tackle Rigging in real ticks: each rig at tier III, strongest idle, Pearl Lures made from caught pearls, Bait Saver 5, divers 5, cape ==');
+  const rigCases: [string, number, A.Spot][] = [['Saltmarsh Shallows', 45, A.SPOTS.find(s => s.fish === 'lobster')!], ['The Lightless Shelf', 80, mid], ['The Sunless Deep', 99, top]];
+  const T7 = 300000, perH = (x: number, o: RunOut) => x / hrs(o.ticks);
+  const rigRuns: Record<string, Record<string, RunOut>> = {};
+  for (const [name, L, s] of rigCases) {
+    log(`  ${name} at ${L}`);
+    log('  ' + pad('rig', 18) + pad('XP/h', 9) + pad('fish/h', 8) + pad('caskets/h', 11) + pad('pearls/h', 10) + pad('oil/h', 8) + pad('bottles/h', 11) + pad('lure uptime', 13) + pad('bait used/h', 13) + 'Tide Pearls/h');
+    const mods = A.add(optL(L), { frenzyFreqPct: L >= 99 ? 50 : 0 }); rigRuns[name] = {};
+    for (const rg of [null, 'steady', 'trolling', 'baitkeeper', 'glimmer'] as (A.RigId | null)[]) {
+      const o = run({ level: L, spot: s, mods, active: false, ticks: T7, seed: 51, bait: 'lure', lureStock: 'self', extra: fullEx, rig: rg ? { id: rg, tier: 2 } : undefined });
+      rigRuns[name][rg ?? 'none'] = o;
+      log('  ' + pad(rg ? A.RIGS[rg].name : 'no rig', 18) + pad(k(perH(o.xp, o)), 9) + pad(perH(o.fish, o).toFixed(0), 8) + pad(perH(o.caskets, o).toFixed(1), 11) + pad(perH(o.pearls, o).toFixed(1), 10) + pad(perH(o.oil, o).toFixed(1), 8)
+        + pad(perH(o.bottles, o).toFixed(2), 11) + pad(pc(o.lureTicks / o.ticks), 13) + pad(perH(o.baitUsed, o).toFixed(0), 13) + perH(o.tide, o).toFixed(2));
+    }
+  }
+  { const k99 = rigRuns['The Sunless Deep'], none = k99.none;
+    const xpGain = (r: string) => k99[r].xp / none.xp - 1, cask = (r: string) => k99[r].caskets / none.caskets - 1;
+    check(xpGain('steady') > 0.06 && xpGain('trolling') > 0.03 && xpGain('baitkeeper') > 0 && Math.abs(xpGain('glimmer')) < 0.015, `each rig does its own job at the top spot: Steady +${pc(xpGain('steady'))}, Trolling +${pc(xpGain('trolling'))}, Baitkeeper +${pc(xpGain('baitkeeper'))} XP; Glimmer ${pc(xpGain('glimmer'))} XP but +${pc(cask('glimmer'))} caskets`);
+    check(Math.abs(k99.none.tide / k99.none.ticks - k99.glimmer.tide / k99.glimmer.ticks) / (k99.none.tide / k99.none.ticks) < 0.25, 'no rig raises the Tide Pearl rate per fish (Glimmer excludes it): no crafting loop'); }
+
+  // ================================================================ 8. rigs never make a Guild upgrade worthless
+  log('\n== 8. Each Guild upgrade\'s own value with each rig III equipped (calculator for XP upgrades, real ticks for bait) — strongest idle + lures, Kraken at 99 ==');
+  { const full = A.add(A.add(P.opt, lure), { frenzyFreqPct: 50 }), rigsXp: (A.RigId | null)[] = [null, 'steady', 'trolling', 'baitkeeper'];
+    log('  ' + pad('upgrade', 18) + rigsXp.map(r => pad(r ? A.RIGS[r].name : 'no rig', 16)).join(''));
+    let lowest = Infinity, lowName = '';
+    for (const u of A.GUILD.filter(u => u.key in A.NONE)) {
+      const act = u.key === 'frenzyFreqPct' || u.key === 'frenzyCasts', cells = rigsXp.map(r => {
+        const withRig = r ? A.add(full, A.RIGS[r].tiers[2].mods) : full, without = { ...withRig, [u.key]: (withRig as any)[u.key] - u.max * u.per } as A.Mods;
+        const f = (x: A.Mods) => u.key === 'extraPct' ? A.rate(99, top, x, act).items : A.rate(99, top, x, act).xp, g = f(withRig) / f(without) - 1;
+        if (g < lowest) { lowest = g; lowName = `${u.name} with ${r ? A.RIGS[r].name : 'no rig'}`; } return g; });
+      log('  ' + pad(u.name, 18) + cells.map(g => pad('+' + pc(g, 2), 16)).join(''));
+    }
+    check(lowest > 0.005, `with any rig, every XP-moving Guild upgrade is still worth at least 0.5% (lowest +${pc(lowest, 2)}: ${lowName})`);
+    // Bait Saver and the Baitkeeper Rig: both cut bait use, and they multiply
+    const bk = (save: number, rig: boolean) => run({ level: 99, spot: top, mods: base, active: false, ticks: T7, seed: 61, bait: 'lure', lureStock: 'self', extra: { ...fullEx, baitSavePct: save }, rig: rig ? { id: 'baitkeeper', tier: 2 } : undefined });
+    const a = bk(0, false), b = bk(20, false), c = bk(0, true), d = bk(20, true);
+    log(`  Pearl Lure uptime: nothing ${pc(a.lureTicks / a.ticks)} · Bait Saver 5 ${pc(b.lureTicks / b.ticks)} · Baitkeeper III ${pc(c.lureTicks / c.ticks)} · both ${pc(d.lureTicks / d.ticks)}`);
+    const grubs = (save: number, rig: boolean) => run({ level: 99, spot: top, mods: base, active: false, ticks: T7, seed: 62, bait: 'grubs', extra: { ...fullEx, baitSavePct: save }, rig: rig ? { id: 'baitkeeper', tier: 2 } : undefined });
+    const g0 = grubs(0, false), g1 = grubs(20, true);
+    log(`  Marsh Grubs used an hour: ${(g0.baitUsed / hrs(g0.ticks)).toFixed(0)} with nothing, ${(g1.baitUsed / hrs(g1.ticks)).toFixed(0)} with Bait Saver 5 and Baitkeeper III (each still cuts its own share)`);
+    check(b.lureTicks > a.lureTicks * 1.2 && c.lureTicks > a.lureTicks * 1.15 && d.lureTicks >= Math.max(b.lureTicks, c.lureTicks) * 0.99, 'Bait Saver and the Baitkeeper Rig each raise Pearl Lure uptime on their own, and together keep it highest'); }
+
+  // ================================================================ 9. cape and Brass Astrolabe with rigs: active play in real ticks
+  log('\n== 9. Active play with rigs, the cape and the Brass Astrolabe (Kraken at 99, 200 h each) ==');
+  for (const [name, mods] of [['strongest + cape', A.add(A.add(P.opt, lure), { frenzyFreqPct: 50 })], ['strongest + cape + Astrolabe', A.add(A.add(P.opt, lure), { frenzyFreqPct: 150 })]] as [string, A.Mods][]) for (const rg of [null, 'steady', 'trolling'] as (A.RigId | null)[]) {
+    const T = 1200000, a = run({ level: 99, spot: top, mods, active: true, ticks: T, seed: 71, rig: rg ? { id: rg, tier: 2 } : undefined }), i = run({ level: 99, spot: top, mods, active: false, ticks: T, seed: 71, rig: rg ? { id: rg, tier: 2 } : undefined });
+    const mm = rg ? A.add(mods, A.RIGS[rg].tiers[2].mods) : mods, c = A.rate(99, top, mm, true).xp / A.rate(99, top, mm).xp, g = a.xp / i.xp;
+    log(`  ${pad(name, 32)} ${pad(rg ? A.RIGS[rg].name : 'no rig', 14)} active ×${g.toFixed(3)} (calculator ×${c.toFixed(3)}), ${k(a.xp / hrs(T))} XP/h active, ${k(i.xp / hrs(T))} idle`);
+    check(Math.abs(g / c - 1) < 0.012, `${name}, ${rg ?? 'no rig'}: active gain in ticks matches the calculator within 1.2%`);
+  }
+
+  // ================================================================ 10. climbs with rigs built from Tide Pearls as they come
+  log('\n== 10. 1→99 in real ticks with rigs built from Tide Pearls as they come (Steady, then Trolling, then Baitkeeper; best owned XP rig each level; tier limited by the tool) ==');
+  const climbs2: [string, (L: number) => A.Mods, boolean, Bait['id']][] = [
+    ['casual idle', () => A.NONE, false, 'none'],
+    ['strongest idle + Pearl Lures', L => A.add(optL(L), lure), false, 'none'],
+    ['strongest active (every Frenzy, lures)', L => A.add(optL(L), lure), true, 'none'],
+    ['strongest active + Brass Astrolabe', L => A.add(optL(L), A.add(lure, { frenzyFreqPct: 100 })), true, 'none'],
+  ];
+  log(pad('playstyle', 44) + pad('no rig', 10) + pad('with rigs', 11) + pad('change', 9) + pad('Tide Pearls', 13) + 'rigs built (level)');
+  for (const [name, mods, active, bait] of climbs2) {
+    const a = run({ mods, active, bait, toXp: XP_TABLE[99], startLevel: 1, seed: 21, capeAt99: true }), b = run({ mods, active, bait, toXp: XP_TABLE[99], startLevel: 1, seed: 21, capeAt99: true, rig: { order: ['steady', 'trolling', 'baitkeeper'] } });
+    log(pad(name, 44) + pad(hrs(a.ticks).toFixed(1) + 'h', 10) + pad(hrs(b.ticks).toFixed(1) + 'h', 11) + pad(((hrs(b.ticks) / hrs(a.ticks) - 1) * 100).toFixed(1) + '%', 9) + pad(b.tide, 13) + b.rigsAt.map(x => x.replace(' Rig', '')).join(', '));
+    if (name === 'casual idle') check(hrs(a.ticks) > 480 && hrs(a.ticks) < 500, `casual idle without rigs stays at ${hrs(a.ticks).toFixed(0)}h`);
+  }
 
   // ================================================================ 6. economy
   log('\n== 6. Economy: fish against Provisioning, healing and other gathering (today\'s game data; Angling proposed, bare) ==');

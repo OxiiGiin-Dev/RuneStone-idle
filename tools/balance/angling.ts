@@ -44,8 +44,8 @@ export const BYCATCH_SHARE = 0.2;
 export type Approach = 'A' | 'B' | 'C';
 export let APPROACH: Approach = 'A';
 export const TUNE = { LAND0: 0.6, GAMMA: 2, SLIP: 0.5, SHARE_SCALE: 1.13, SPEED_CONV: 1.0, CAST_CAP: 2.0 };
-export interface Mods { speedPct: number; bitePct: number; powerPct: number; strength: number; extraPct: number; xpPct: number; xpMult: number; frenzyFreqPct: number; frenzyCasts: number }
-export const NONE: Mods = { speedPct: 0, bitePct: 0, powerPct: 0, strength: 0, extraPct: 0, xpPct: 0, xpMult: 1, frenzyFreqPct: 0, frenzyCasts: 0 };
+export interface Mods { speedPct: number; bitePct: number; baitBitePct: number; powerPct: number; strength: number; steadyPct: number; trollPct: number; baitPotencyPct: number; extraPct: number; xpPct: number; xpMult: number; frenzyFreqPct: number; frenzyCasts: number }
+export const NONE: Mods = { speedPct: 0, bitePct: 0, baitBitePct: 0, powerPct: 0, strength: 0, steadyPct: 0, trollPct: 0, baitPotencyPct: 0, extraPct: 0, xpPct: 0, xpMult: 1, frenzyFreqPct: 0, frenzyCasts: 0 };
 export const FRENZY = { chance: 1 / 30, ticks: 20, casts: 5 };
 /** Count only the casts on which a Frenzy can start (none while one is open or its casts are running). false = the first draft's estimate. */
 export let RENEWAL = true;
@@ -60,7 +60,8 @@ export const slip = (W: number, S: number) => 1 - TUNE.SLIP * Math.min(1, Math.m
 /** A: cast → bite → land. Landing chance = 1 / (1 + (F/P)^γ) × slip, P = (level + tool power) × (1 + power%). Never reaches 1: smooth diminishing returns. */
 export function land(L: number, fishId: string, tool: Tool, o: Mods) {
   const P = (L + tool.power) * (1 + o.powerPct / 100), F = fight(fishId);
-  return slip(weight(fishId), tool.strength + o.strength) / (1 + Math.pow(F / P, TUNE.GAMMA));
+  const l = slip(weight(fishId), tool.strength + o.strength) / (1 + Math.pow(F / P, TUNE.GAMMA));
+  return l * (1 + (1 - l) * (o.steadyPct ?? 0) / 100);   // Steady Rig: a lost fish gets a second landing roll steady% of the time
 }
 /** B: RS3-style interpolated success per cast, low at the fish's level, high at 99 (+ tool finesse/power as %). */
 export function rs3(L: number, fishId: string, tool: Tool, o: Mods) {
@@ -68,13 +69,14 @@ export function rs3(L: number, fishId: string, tool: Tool, o: Mods) {
   const base = lo + (hi - lo) * Math.max(0, L - Lf) / Math.max(1, 99 - Lf);
   return Math.min(0.95, base * (1 + (tool.power - toolAt(fishSlot(fishId), Lf).power) / 200 + o.powerPct / 100));
 }
-export const bite = (s: Spot, tool: Tool, o: Mods) => Math.min(0.95, s.beta * (1 + (tool.finesse + o.bitePct) / 100));
+/** Bite: Patient Lure and rigs add bite points; bait adds its own, scaled by a Baitkeeper Rig's potency. */
+export const bite = (s: Spot, tool: Tool, o: Mods) => Math.min(0.95, s.beta * (1 + (tool.finesse + o.bitePct + (o.baitBitePct ?? 0) * (1 + (o.baitPotencyPct ?? 0) / 100)) / 100));
 const castsH = (o: Mods) => CASTS_H * Math.min(TUNE.CAST_CAP, 1 + TUNE.SPEED_CONV * o.speedPct / 100);
 /** Fish landed per hour at a spot (own fish and bycatch), unattended or with every Feeding Frenzy seized. */
 export function catches(L: number, s: Spot, tool: Tool, o: Mods, active = false) {
   const own = APPROACH === 'B' ? rs3(L, s.fish, tool, o) : land(L, s.fish, tool, o);
   const by = s.bycatch ? (APPROACH === 'B' ? rs3(L, s.bycatch, tool, o) : land(L, s.bycatch, tool, o)) : 0;
-  const share = s.bycatch ? BYCATCH_SHARE : 0;
+  const share = s.bycatch ? Math.max(0, BYCATCH_SHARE - (o.trollPct ?? 0) / 100) : 0;   // Trolling Rig moves bites from the bycatch to the spot's own fish
   let b = bite(s, tool, o);
   if (APPROACH === 'C') { const sp = Math.min(1.15, 0.5 + 0.012 * (L - s.level) + 0.045 * Math.max(1, Math.ceil(tool.level / 12))); const ticks = FISH.find(f => f.id === s.fish)!.ticks; return { own: 6000 / (ticks / (sp * (1 + o.speedPct / 100))), by: 0, b: 1, own_l: 1 }; }
   let n = castsH(o);
@@ -115,6 +117,20 @@ export function profile(p: Profile, o: BenchOpts = {}, L = 99): Mods {
 /** Sums two partial bags (no defaults added). */
 export const plus = (a: Partial<Mods>, b: Partial<Mods>): Partial<Mods> => { const o: any = { ...a }; for (const [kk, v] of Object.entries(b)) o[kk] = (o[kk] ?? 0) + (v as number); return o; };
 export const add = (a: Mods, b: Partial<Mods>): Mods => { const o: any = { ...a }; for (const [kk, v] of Object.entries(b)) o[kk] = (o[kk] ?? 0) + (v as number); return o; };
+
+// ---------------------------------------------------------------- Tackle Rigging (PROPOSED): one rig on the active rod or harpoon
+export type RigId = 'steady' | 'trolling' | 'baitkeeper' | 'glimmer';
+export interface RigTier { mods: Partial<Mods>; baitUsePct: number; findMult: number }
+/** Tiers I, II, III. baitUsePct: bait used less often (multiplies with Bait Saver). findMult: finds (not Tide Pearls) × this. */
+export const RIGS: Record<RigId, { name: string; what: string; tiers: RigTier[] }> = {
+  steady: { name: 'Steady Rig', what: 'landing reliability: a lost fish gets a second landing roll', tiers: [10, 20, 30].map(v => ({ mods: { steadyPct: v }, baitUsePct: 0, findMult: 1 })) },
+  trolling: { name: 'Trolling Rig', what: 'bite behaviour: more bites, and fewer of them bycatch', tiers: [[3, 2], [6, 4], [10, 6]].map(([tr, b]) => ({ mods: { trollPct: tr, bitePct: b }, baitUsePct: 0, findMult: 1 })) },
+  baitkeeper: { name: 'Baitkeeper Rig', what: 'bait efficiency: bait works harder and is used less', tiers: [[20, 10], [35, 20], [50, 30]].map(([p, u]) => ({ mods: { baitPotencyPct: p }, baitUsePct: u, findMult: 1 })) },
+  glimmer: { name: 'Glimmer Rig', what: 'rare catches: every rare find more often (not Tide Pearls)', tiers: [1.15, 1.3, 1.5].map(m => ({ mods: {}, baitUsePct: 0, findMult: m })) },
+};
+/** Rig tier usable on a tool: I from tool level 30, II from 54, III from 72 (the Drakeforged Harpoon and Wyrmwood Rod onward). */
+export const RIG_TOOL_LEVEL = [30, 54, 72];
+export const rigTierFor = (toolLevel: number, want: number) => { let t = -1; for (let i = 0; i <= want; i++) if (toolLevel >= RIG_TOOL_LEVEL[i]) t = i; return t; };
 
 // ---------------------------------------------------------------- Tidekeeper's Guild (PROPOSED catalog)
 export const GUILD: { id: string; name: string; max: number; per: number; key: keyof Mods | 'rare' | 'pearl' | 'oil' | 'baitSave'; what: string }[] = [
@@ -185,7 +201,7 @@ if (import.meta.main) {
     const key = p + JSON.stringify(o) + L; if (!memo.has(key)) memo.set(key, profile(p, o, L)); let m = add(memo.get(key)!, extra); if (cape && L >= 99) m = add(m, { frenzyFreqPct: 50, extraPct: 5 }); return m; };
   const hoursBy = (f: (L: number) => Mods, active = false) => { let h = 0; for (let L = 1; L < 99; L++) h += (XP_TABLE[L + 1] - XP_TABLE[L]) / best(L, f(L), active).x; return h; };
   const capeActive = { frenzyFreqPct: 50 };
-  const lure = { bitePct: 10 };   // Pearl Lure kept up (today +10% speed; proposed +10% bite)
+  const lure = { baitBitePct: 10 };   // Pearl Lure kept up (today +10% speed; proposed +10% bite)
   const S5 = { sanctum: 5, draught: 'artisans_haste' };
   const rows5: [string, (L: number) => Mods, boolean][] = [['casual idle', () => NONE, false], ['geared idle', at('geared', {}, {}, true), false], ['fully buffed idle', at('full', {}, {}, true), false],
     ['fully buffed + full Guild', at('full', {}, fullG, true), false], ['strongest idle (tier-5 Sanctum, Haste, full Guild)', at('full', S5, fullG, true), false],
@@ -204,6 +220,28 @@ if (import.meta.main) {
       const m = u.key === 'extraPct' ? (x: Mods) => rate(99, top, x, act).items : (x: Mods) => rate(99, top, x, act).xp, g = m(o) / m(without) - 1; low = Math.min(low, g);
       log(`  ${pad(u.name, 16)} +${pc(g, 2)} ${u.key === 'extraPct' ? 'fish/h' : act ? 'XP/h (active)' : 'XP/h'}`); }
     check(low >= 0.005, `every XP-moving upgrade is worth at least 0.5% with everything else in place (lowest +${pc(low, 2)})`); }
+  // ================================================================ 7. Tackle Rigging
+  log('\n== 7. Tackle Rigging: XP/h by rig (tier III) at each spot\'s own level and at 99, strongest idle + Pearl Lures, everything else in place ==');
+  const strong = (L: number) => add(at('full', S5, plus(fullG, lure), true)(L), {});
+  const rigMods = (id: RigId, tier: number): Partial<Mods> => (tier < 0 ? {} : RIGS[id].tiers[tier].mods);
+  log(pad('spot', 22) + pad('lvl', 5) + (['steady', 'trolling', 'baitkeeper', 'glimmer'] as RigId[]).map(r => pad(RIGS[r].name, 16)).join('') + 'best XP rig');
+  const wins: Record<string, number> = {};
+  for (const s of SPOTS.filter(x => x.level >= 30)) for (const L of [s.level, 99]) {
+    const base = rate(L, s, strong(L)).xp, row = (['steady', 'trolling', 'baitkeeper', 'glimmer'] as RigId[]).map(r => rate(L, s, add(strong(L), rigMods(r, 2))).xp / base - 1);
+    const bestI = row.indexOf(Math.max(...row)); wins[(['steady', 'trolling', 'baitkeeper', 'glimmer'])[bestI]] = (wins[(['steady', 'trolling', 'baitkeeper', 'glimmer'])[bestI]] ?? 0) + 1;
+    log(pad(s.name, 22) + pad(L, 5) + row.map(g => pad('+' + pc(g, 1), 16)).join('') + RIGS[(['steady', 'trolling', 'baitkeeper', 'glimmer'] as RigId[])[bestI]].name);
+  }
+  check(Object.keys(wins).length >= 2, `no single best XP rig: ${Object.entries(wins).map(([r, n]) => `${RIGS[r as RigId].name} best in ${n}`).join(', ')}`);
+  // hours with the best rig available at each level (tier gated by the tool)
+  const rigHours = (f: (L: number) => Mods, active: boolean, pick: (L: number, s: Spot, m: Mods) => Partial<Mods>) => { let h = 0;
+    for (let L = 1; L < 99; L++) { const m = f(L), b = SPOTS.filter(s => s.level <= L).map(s => rate(L, s, add(m, pick(L, s, m)), active).xp); h += (XP_TABLE[L + 1] - XP_TABLE[L]) / Math.max(...b); } return h; };
+  const bestRig = (L: number, s: Spot, m: Mods, active = false): Partial<Mods> => { const tier = rigTierFor(toolAt(s.slot, L).level, 2); if (tier < 0) return {};
+    return (['steady', 'trolling', 'baitkeeper'] as RigId[]).map(r => rigMods(r, tier)).sort((a, b) => rate(L, s, add(m, b), active).xp - rate(L, s, add(m, a), active).xp)[0]; };
+  const rows7: [string, (L: number) => Mods, boolean][] = [['casual idle (no rig)', () => NONE, false], ['casual idle + best rig', () => NONE, false], ['strongest idle + lures, no rig', at('full', S5, plus(fullG, lure), true), false],
+    ['strongest idle + lures + best rig', at('full', S5, plus(fullG, lure), true), false], ['strongest active + lures + best rig', at('full', S5, plus(fullG, lure), true), true],
+    ['strongest active + lures + best rig + Brass Astrolabe', at('full', S5, plus(plus(fullG, lure), { frenzyFreqPct: 100 }), true), true]];
+  log('\n  1→99 with the best XP rig each level (rig tier limited by the tool):');
+  for (const [n, f, a] of rows7) { const h = n.includes('no rig') ? hoursBy(f, a) : rigHours(f, a, (L, s, m) => bestRig(L, s, m, a)); log(`  ${pad(n, 58)} ${h.toFixed(1)}h`); }
   console.log(failures ? `\n${failures} ANGLING DESIGN CHECK(S) FAILED` : 'all angling design checks passed');
   if (failures) process.exit(1);
 }
