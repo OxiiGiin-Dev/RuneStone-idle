@@ -1,7 +1,7 @@
 {
   "name": "runestone",
-  "version": "1.0.0",
-  "description": "RuneStone: a RuneScape 3-inspired browser idle RPG with d20 combat. Zero-framework TypeScript, one self-contained HTML bundle.",
+  "version": "2.0.0-dev",
+  "description": "RuneStone V2: a RuneScape 3-inspired browser idle RPG. Content is data (/content), zero-framework TypeScript, one self-contained HTML bundle.",
   "private": true,
   "type": "module",
   "scripts": {
@@ -9,14 +9,11 @@
     "build": "bun tools/build.ts",
     "preview": "bun tools/serve.ts",
     "typecheck": "tsc -p .",
-    "test": "bun tools/sim.ts && bun tools/pacing.ts && bun tools/balance/forestry.ts --quiet && bun tools/balance/quarrying.ts --quiet && bun tools/balance/angling.ts --quiet && bun tools/balance/angling-runtime.ts --quiet && bun tools/balance/angling-progress.ts --quiet && bun tools/art/check.ts",
+    "editor": "bun tools/editor.ts",
+    "test": "bun tools/test/engine.ts && bun tools/test/content-format.ts && bun tools/docs.ts --check && bun tools/balance/gathering.ts --quiet && bun tools/test/art.ts",
     "test:browser": "bun tools/build.ts && bun tools/browser-tests.ts",
-    "art:emblems": "bun tools/art/emblems.ts && bun tools/art/sync.ts",
-    "art:import": "bun tools/art/import.ts",
-    "art:sync": "bun tools/art/sync.ts",
-    "art:prompts": "bun tools/art/prompts.ts",
-    "art:check": "bun tools/art/check.ts",
-    "balance": "bun tools/balance/forestry.ts"
+    "balance": "bun tools/balance/gathering.ts",
+    "docs": "bun tools/docs.ts"
   },
   "devDependencies": {
     "playwright": "^1.48.0",
