@@ -12,7 +12,7 @@ import {
   WARMTH_CAP_TICKS, xpFactor, xpGlobal, ctx,
 } from './core';
 import { ITEM_MAX_LEVEL, itemLevel, junkChance, owned, salvageRolls, toolPerk } from './aether';
-import { averageChance, effectiveChance, focusChance, FORESTRY, groveRegrow, groveTrees, groveUptime, rawChance } from '../data/forestry';
+import { averageChance, bonusTotal, effectiveChance, focusChance, FORESTRY, groveRegrow, groveTrees, groveUptime, rawChance } from '../data/forestry';
 import { opportunityFor } from '../data/opportunities';
 
 export const STAMINA_COST = STAMINA.cost;
@@ -73,17 +73,22 @@ export const rareMult = (s: PlayerState, def: ActionDefinition, mods: Mods) =>
 const ownDropMult = (def: ActionDefinition, item: string, mods: Mods) => (def.skill === 'forestry' && item === 'runic_nest' ? 1 + mods.nestPct / 100 : 1);
 
 // ------------------------------------------------------------ Forestry chop model (formulas in data/forestry.ts)
-/** The summed chop-chance bonus B, in percent, before its cap: every speed-type bonus the game already has, the milestone and a tempered hatchet. */
-export function chopBonus(s: PlayerState, def: ActionDefinition, mods: Mods): number {
+/** The chop-chance bonus in percent, before its cap, in two parts: `pool` (every speed-type bonus the game already has, Honed and the milestone) and
+ *  `tool` (the equipped hatchet's tempering points, read from the toolbelt only, so unequipping removes it). The split cap is applied in `bonusTotal`. */
+export function chopParts(s: PlayerState, def: ActionDefinition, mods: Mods) {
   const hatchet = s.toolbelt.hatchet ? ITEMS[s.toolbelt.hatchet] : null;
-  return mods.gatherSpeedPct + mods.forestrySpeedPct + mods.skillSpeedPct + fx(s, 'speed', 'forestry') + 1.5 * toolPerk(s, def, 'honed')
-    + mods.forestryChancePct + (hatchet?.tool?.chancePct ?? 0);
+  return { pool: mods.gatherSpeedPct + mods.forestrySpeedPct + mods.skillSpeedPct + fx(s, 'speed', 'forestry') + 1.5 * toolPerk(s, def, 'honed') + mods.forestryChancePct,
+    tool: hatchet?.tool?.chancePct ?? 0 };
 }
+/** The raw sum of the two parts (before any cap). */
+export function chopBonus(s: PlayerState, def: ActionDefinition, mods: Mods): number { const { pool, tool } = chopParts(s, def, mods); return pool + tool; }
+/** The bonus that actually applies, after the split cap (at most FORESTRY.chanceBonusCap). */
+export function chopBonusApplied(s: PlayerState, def: ActionDefinition, mods: Mods): number { const { pool, tool } = chopParts(s, def, mods); return bonusTotal(pool, tool); }
 /** Chance this attempt fells a log. `focus`: include a running Felling Focus (false for previews, which average it in). */
 export function chopChance(s: PlayerState, def: ActionDefinition, mods: Mods, focus = true): number {
   const hatchet = s.toolbelt.hatchet ? ITEMS[s.toolbelt.hatchet] : null;
   if (!def.chop || !hatchet?.tool?.power) return 0;
-  const p = effectiveChance(rawChance(def.chop.c, def.chop.pi, hatchet.tool.power, lvl(s, 'forestry')), chopBonus(s, def, mods));
+  const { pool, tool } = chopParts(s, def, mods), p = effectiveChance(rawChance(def.chop.c, def.chop.pi, hatchet.tool.power, lvl(s, 'forestry')), pool, tool);
   return focus && s.surge?.kind === 'felling' ? focusChance(p) : p;
 }
 /** An ancient grove's saved circuit (created on first use). */

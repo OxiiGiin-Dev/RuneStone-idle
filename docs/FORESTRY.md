@@ -80,15 +80,27 @@ Forestry 99 gets the cape once on load (guarded by the absence of `gather` and b
 gains and Heartwood supply, and checks them. `tools/sim.ts` checks the preview against real ticks for every tree and
 hatchet; the calculator checks itself against the preview.
 
-## The 60-point modifier cap
+## The chop-chance bonus cap: 56 + 4
 
-`FORESTRY.chanceBonusCap` = 60 caps the sum of every % bonus to chop chance (gathering, Forestry and skilling speed, the
-Timber Lodge, Honed, Sure Grip, tempering). It mirrors the speed caps other gathering skills have and protects the pacing
-floors (240 h unbuilt, 168 h with a Sanctum). It is Forestry-only. Only the "tier-5 Sanctum + everything + Haste" stack
-(pool 62 before the tool) hits it, and there tempering is worth 0.0%; on a 56-pool stack it is worth 2.4%.
+**Rule (approved).** Every chop-chance bonus except a tempered hatchet (gathering, Forestry and skilling speed, the Timber Lodge,
+Honed, Sure Grip) forms the *pool*, capped at **56** points. A tempered hatchet adds its own **4** on top. The total never passes
+**60** (`FORESTRY.chanceBonusCap`). In code (`src/data/forestry.ts`):
 
-Modelled in `tools/balance/forestry.ts` (section 5), hours at that top stack, untempered -> tempered: current 168 -> 168;
-tool outside the cap 168 -> 165; tool multiplies 168 -> 163; cap raised to 64 168 -> 165; **split cap** (pool capped at 56,
-tool adds up to 4, total still 60) 171 -> 168. All are identical to current on every weaker stack. The split cap is the
-smallest adjustment that keeps the overall maximum and the 168 h floor intact, at the cost of the untempered top stack
-being about 3 h slower. **Not implemented: awaiting approval.**
+```
+bonusTotal(pool, tool) = min(56, max(0, pool)) + min(4, max(0, tool))     // 56 = chanceBonusCap - temper.chancePct
+effectiveChance(q, pool, tool) = min(0.95, q * (1 + bonusTotal(pool, tool) / 100))
+```
+
+`chopParts()` in `engine/skilling.ts` splits the sum into `pool` and `tool` (the tool part is read from the equipped hatchet in the
+toolbelt only, so unequipping removes it and a tempered hatchet in the vault counts for nothing). The runtime (`chopChance`), the
+preview, the Forestry card and `tools/balance/forestry.ts` all call the same `effectiveChance` / `bonusTotal`. The cap is
+Forestry-only; no other skill's cap changed, and the 95% ceiling, the chance formula and the diminishing-returns curve are untouched.
+
+**Why.** Before, one 60-point cap covered everything. Only the "tier-5 Sanctum + everything + Haste" stack (pool 62 before the tool) hit it,
+and there tempering was worth 0.0%; on a 56-point stack it was worth 2.4%. Modelled in `tools/balance/forestry.ts` section 5, hours 1→99 at
+that stack, untempered → tempered: legacy single cap 168 → 168; tool outside the cap 168 → 165; tool multiplies 168 → 163; cap raised to 64
+168 → 165; **split cap 171 → 168**. The split cap is identical to the legacy rule on every setup whose pool is at most 56 (checked on the four
+weaker stacks at levels 40, 70 and 99) and keeps the 168 h Sanctum floor.
+
+**Results.** Strongest tested stack: 171 h untempered, 168 h tempered; tempering adds 1.9% XP/h and logs/h there (2.4% at pool 56, 3.0–3.3% on
+weaker stacks). Strongest non-Sanctum stack 273 h. The offline run (12 h at the strongest stack) equals the same number of ticks exactly.

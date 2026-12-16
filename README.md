@@ -257,7 +257,7 @@ Each swing (every 2.4 s) fells a log with a chance set by the tree, your level a
 and levels always help, by less and less past a tree's own level, and no chance ever passes 95%. Vines (Thornvine 28,
 Stranglevine 68) give no logs but more nests and resin; ancient groves (Yew 45, Spiritwood 70, Starwood 90) are a circuit
 of grove trees that regrow while you work the grove's ordinary tree, and they drop Heartwood (1 per 200 grove logs).
-Heartwood tempers a hatchet at Forging for +4% chop chance. Milestones: Sure Grip (25), Keen Eye (50), Grove Keeper (75),
+Heartwood tempers a hatchet at Forging for +4% chop chance (outside the 56-point pool cap, so it always counts; the total stops at 60). Milestones: Sure Grip (25), Keen Eye (50), Grove Keeper (75),
 Skillcape (99). The model and every number are in `docs/FORESTRY.md`.
 
 Gathering tools are made, not bought: the Astral Exchange buys old hatchets, pickaxes, mattocks, rods and harpoons, but

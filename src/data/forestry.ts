@@ -14,7 +14,7 @@ export const FORESTRY = {
   levelRatio: 3.125,
   /** Smooth ceiling: level and hatchet can lift a tree toward (1 + K)× its requirement-level chance, never past it. */
   ceilingK: 0.3,
-  /** Caps on the summed chance bonus (percent) and on the extra-log chance (percent). */
+  /** Cap on the total chance bonus (percent; split 56 pool + 4 tempering, see `bonusTotal`) and on the extra-log chance (percent). */
   chanceBonusCap: 60,
   extraLogCap: 50,
   /** Felling Focus: chance per swing (every attempt, hit or miss) to start while none runs, length in ticks, chance multiplier while it runs.
@@ -47,8 +47,14 @@ export function softCeiling(r: number) {
 export const treeConstant = (pi: number, refPower: number, reqLevel: number) => pi / (toolFactor(refPower) * levelFactor(reqLevel));
 /** Chance per attempt before bonuses: q = π · g(c · T · λ / π). */
 export const rawChance = (c: number, pi: number, power: number, level: number) => pi * softCeiling(c * toolFactor(power) * levelFactor(level) / pi);
-/** Chance per attempt with the summed bonus B (percent, capped). */
-export const effectiveChance = (q: number, bonusPct: number) => Math.min(FORESTRY.maxChance, q * (1 + Math.max(0, Math.min(FORESTRY.chanceBonusCap, bonusPct)) / 100));
+/** The split cap on the chop-chance bonus (percent). Everything except a tempered hatchet (gathering, Forestry and skilling speed, the Timber Lodge,
+ *  Honed, Sure Grip) is the pool and is capped at `chanceBonusCap − temper.chancePct` (56); a tempered hatchet adds its own points on top, at most
+ *  `temper.chancePct` (4), so the total never passes `chanceBonusCap` (60) and tempering is worth its 4 points even with a full pool.
+ *  The runtime, the UI and tools/balance/forestry.ts all go through this one function. */
+export const poolCap = () => FORESTRY.chanceBonusCap - FORESTRY.temper.chancePct;
+export const bonusTotal = (poolPct: number, toolPct = 0) => Math.min(poolCap(), Math.max(0, poolPct)) + Math.min(FORESTRY.temper.chancePct, Math.max(0, toolPct));
+/** Chance per attempt with the pool bonus and the equipped hatchet's tempering points (percent), through the split cap. */
+export const effectiveChance = (q: number, poolPct: number, toolPct = 0) => Math.min(FORESTRY.maxChance, q * (1 + bonusTotal(poolPct, toolPct) / 100));
 /** Chance while a Felling Focus runs. */
 export const focusChance = (p: number) => Math.min(FORESTRY.maxChance, p * FORESTRY.focus.mult);
 /** Swings that land inside one Felling Focus window: the first is one attempt after the roll that started it. */

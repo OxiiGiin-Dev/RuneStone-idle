@@ -9,7 +9,7 @@
 // that composition against the engine's own preview (ratesFor) for every method, level and profile; tools/sim.ts in
 // turn checks ratesFor against real ticks. So: calculator = preview = ticks.
 import { ACTIONS, ACTION_LIST, ITEMS, TIMBERS } from '../../src/data/content';
-import { FORESTRY, averageChance, effectiveChance, focusChance, focusShare, groveRegrow, groveTrees, groveUptime, rawChance } from '../../src/data/forestry';
+import { FORESTRY, averageChance, bonusTotal, effectiveChance, focusChance, focusShare, groveRegrow, groveTrees, groveUptime, rawChance } from '../../src/data/forestry';
 import { fx } from '../../src/data/sanctum';
 import { ranchProc } from '../../src/data/ranch';
 import { XP_TABLE, collectMods, xpFactor } from '../../src/engine/core';
@@ -40,16 +40,17 @@ function inputs(s: PlayerState, a: ActionDefinition) {
     proc: (fx(s, 'proc', 'forestry') + ranchProc(s, 'forestry')) / 100, xpMult: xpFactor(s, 'forestry', m), regrowPct: m.groveRegrowPct,
   };
 }
-/** How the chop-chance bonus is combined. 'current' is what the game does; the others are the alternatives studied in section 5. */
-type CapRule = 'current' | 'toolOutside' | 'toolMultiplies' | 'capRaised' | 'splitCap';
+/** How the chop-chance bonus is combined. 'current' is the game's split cap (the same `effectiveChance` the runtime calls); 'legacy' is the single
+ *  60-point cap the game had before it, kept so the study in section 5 can show what changed; the others are the alternatives that were studied. */
+type CapRule = 'current' | 'legacy' | 'toolOutside' | 'toolMultiplies' | 'capRaised';
 let RULE: CapRule = 'current';
 const withBonus = (q: number, x: ReturnType<typeof inputs>) => {
   const cap = FORESTRY.chanceBonusCap, pool = x.B - x.tool, c = (v: number) => Math.max(0, Math.min(cap, v));
   switch (RULE) {
-    case 'current': return effectiveChance(q, x.B);
-    case 'toolOutside': return Math.min(FORESTRY.maxChance, q * (1 + (c(pool) + x.tool) / 100));            // the pool is capped, the tool's points are added after it
+    case 'current': return effectiveChance(q, pool, x.tool);
+    case 'legacy': return Math.min(FORESTRY.maxChance, q * (1 + c(x.B) / 100));
+    case 'toolOutside': return Math.min(FORESTRY.maxChance, q * (1 + (c(pool) + x.tool) / 100));            // the pool is capped at 60, the tool's points are added after it
     case 'toolMultiplies': return Math.min(FORESTRY.maxChance, q * (1 + c(pool) / 100) * (1 + x.tool / 100));   // the tool is a separate multiplier
-    case 'splitCap': return Math.min(FORESTRY.maxChance, q * (1 + (Math.min(cap - FORESTRY.temper.chancePct, Math.max(0, pool)) + x.tool) / 100));   // the same 60 in total: 56 for everything else, 4 reserved for the tool
     case 'capRaised': return Math.min(FORESTRY.maxChance, q * (1 + Math.max(0, Math.min(cap + x.tool, x.B)) / 100));  // the cap grows by the tool's points
   }
 };
@@ -224,7 +225,7 @@ log('\n== 5. Modifier-cap study: tempered hatchets against the 60-point pool =='
   const a99 = ACTIONS.chop_starwood, s0 = bench('forestry', 99, 'full', { sanctum: 5, draught: 'artisans_haste', tempered: true }), m0 = collectMods(s0);
   const parts: [string, number][] = [['gathering speed (Lodestone relic, Grace sigil)', m0.gatherSpeedPct], ['Forestry speed (familiar)', m0.forestrySpeedPct], ['skilling speed (Artisan\'s Haste)', m0.skillSpeedPct], ['Sanctum workshops (Timber Lodge)', fx(s0, 'speed', 'forestry')], ['Honed IV gizmo (1.5 a rank)', 1.5 * toolPerk(s0, a99, 'honed')], ['Sure Grip milestone', m0.forestryChancePct], ['tempered hatchet', ITEMS[s0.toolbelt.hatchet!].tool!.chancePct ?? 0]];
   log('  what feeds the pool at level 99 with everything stacked: ' + parts.map(([n, v]) => `${n} ${v.toFixed(1)}`).join(', ') + ` = ${parts.reduce((t, [, v]) => t + v, 0).toFixed(1)} (cap ${FORESTRY.chanceBonusCap})`);
-  const rules: CapRule[] = ['current', 'toolOutside', 'toolMultiplies', 'capRaised', 'splitCap'];
+  const rules: CapRule[] = ['legacy', 'toolOutside', 'toolMultiplies', 'capRaised', 'current'];
   const hrs = (st: typeof stacks[0], tempered: boolean, rule: CapRule) => { RULE = rule; const h = hours(st.profile, { ...st.o, tempered }); RULE = 'current'; return h; };
   const top = (st: typeof stacks[0], tempered: boolean, rule: CapRule) => { RULE = rule; const x = best(99, st.profile, { ...st.o, tempered }).xpHr; RULE = 'current'; return x; };
   log('  ' + pad('stack', 34) + pad('pool at 99', 12) + rules.map(r => pad(r + ' (tempering gain, 1→99 h)', 33)).join(''));
@@ -240,15 +241,16 @@ log('\n== 5. Modifier-cap study: tempered hatchets against the 60-point pool =='
   const sanct = { name: 'Sanctum strongest', profile: 'full' as Profile, o: { sanctum: 5, draught: 'artisans_haste', tempered: true } as BenchOpts };
   for (const r of rules) { RULE = r; const a = hours(strongest.profile, strongest.o), b = hours(sanct.profile, sanct.o); RULE = 'current'; log(`  ${pad(r, 16)} strongest non-Sanctum stack ${a.toFixed(0)}h, strongest Sanctum stack ${b.toFixed(0)}h`); }
   // The rules agree wherever the pool (everything but the tool) is at most 56: only the very top stack is affected by any choice.
-  { const allEqual = ['toolOutside', 'capRaised', 'splitCap'].every(r => { let ok = true; for (const st of stacks.slice(0, 4)) for (const L of [40, 70, 99]) { const s = bench('forestry', L, st.profile, { ...st.o, tempered: true }), a = best(L, st.profile, { ...st.o, tempered: true }).a!; RULE = r as CapRule; const x1 = single(a, inputs(s, a)).xpHr; RULE = 'current'; const x0 = single(a, inputs(s, a)).xpHr; if (Math.abs(x1 / x0 - 1) > 1e-9) ok = false; } return ok; });
-    check(allEqual, 'every alternative gives identical results to the current rule on the four weaker stacks: the choice only matters on the top one (pool above 56)'); }
-  // Regression: the 'current' rule is the game's rule
-  RULE = 'current';
+  { const allEqual = ['toolOutside', 'capRaised', 'current'].every(r => { let ok = true; for (const st of stacks.slice(0, 4)) for (const L of [40, 70, 99]) { const s = bench('forestry', L, st.profile, { ...st.o, tempered: true }), a = best(L, st.profile, { ...st.o, tempered: true }).a!; RULE = r as CapRule; const x1 = single(a, inputs(s, a)).xpHr; RULE = 'legacy'; const x0 = single(a, inputs(s, a)).xpHr; if (Math.abs(x1 / x0 - 1) > 1e-9) ok = false; } return ok; });
+    check(allEqual, 'every alternative, and the game split cap, gives identical results to the legacy single cap on the four weaker stacks: the choice only matters on the top one (pool above 56)'); }
+  // Regression: how the legacy rule behaved, then the game's split cap
+  RULE = 'legacy';
   const s1 = bench('forestry', 99, 'full', { sanctum: 5, draught: 'artisans_haste', tempered: true }), s2 = bench('forestry', 99, 'full', { sanctum: 5, draught: 'artisans_haste' });
   const dead = Math.abs(single(a99, inputs(s1, a99)).xpHr / single(a99, inputs(s2, a99)).xpHr - 1);
-  log(`  with the game's rule, tempering adds ${(dead * 100).toFixed(2)}% XP/h on the strongest Sanctum stack`);
-  check(dead < 1e-9, 'STUDY FINDING: under the current rule a tempered hatchet adds nothing once the pool is full (the deliberate gap this study measures)');
-  for (const r of ['toolOutside', 'toolMultiplies', 'capRaised', 'splitCap'] as CapRule[]) { RULE = r; const g = single(a99, inputs(s1, a99)).xpHr / single(a99, inputs(s2, a99)).xpHr - 1; RULE = 'current'; log(`  ${pad(r, 16)} tempering adds ${(g * 100).toFixed(2)}% on that stack`); }
+  log(`  with the legacy rule, tempering added ${(dead * 100).toFixed(2)}% XP/h on the strongest Sanctum stack`);
+  check(dead < 1e-9, 'STUDY FINDING: under the legacy single cap a tempered hatchet added nothing once the pool was full (the gap the split cap closes)');
+  RULE = 'current';
+  for (const r of ['toolOutside', 'toolMultiplies', 'capRaised', 'current'] as CapRule[]) { RULE = r; const g = single(a99, inputs(s1, a99)).xpHr / single(a99, inputs(s2, a99)).xpHr - 1; RULE = 'current'; log(`  ${pad(r, 16)} tempering adds ${(g * 100).toFixed(2)}% on that stack`); }
 }
 
 console.log(failures ? `\n${failures} FORESTRY BALANCE CHECK(S) FAILED` : '\nall forestry balance checks passed');

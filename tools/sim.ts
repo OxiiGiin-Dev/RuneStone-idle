@@ -26,7 +26,9 @@ import { FORESTRY, groveRegrow, groveTrees, groveUptime, hatchetPower, levelFact
 import { canBuy, isGatheringTool, REWARDS } from '../src/data/content';
 import { OPPORTUNITIES } from '../src/data/opportunities';
 import { focusShare, focusSwings } from '../src/data/forestry';
-import { seizeSurge } from '../src/engine/skilling';
+import { seizeSurge, chopParts, chopBonusApplied } from '../src/engine/skilling';
+import { bonusTotal, effectiveChance, poolCap } from '../src/data/forestry';
+import { bench as topBench } from './balance/bench';
 import { buy } from '../src/engine/game';
 import { harvest, ripe } from '../src/engine/ranch';
 import { LIVE_SKILLS, SKILLS } from '../src/data/skills';
@@ -1424,6 +1426,49 @@ console.log('\n== Forestry: chop model, groves, Heartwood, tempering, crafted-on
     check(ITEM_LIST.filter(i => i.tool?.slot && ['hatchet', 'pickaxe', 'mattock', 'rod', 'harpoon'].includes(i.tool.slot)).every(i => buy(s, i.id, 1) !== null && count(s, i.id) === 0), 'buy() refuses every hatchet, tempered hatchet, pickaxe, mattock, rod and harpoon');
     check(tools.filter(i => i.tool!.chancePct).length === 6 && tools.filter(i => i.tool!.chancePct).every(i => !i.buyable || !canBuy(i)), 'all six tempered hatchets are unbuyable');
     const o = newPlayer(1); addItem(o, 'bronze_hatchet', 3); check(sell(o, 'bronze_hatchet', 9) === 3 * ITEMS.bronze_hatchet.value && o.toolbelt.hatchet === 'bronze_hatchet' && count(o, 'bronze_hatchet') === 0, 'selling spare hatchets never touches the one on the toolbelt'); }
+  // 10. The split cap: the pool of ordinary bonuses stops at 56, a tempered hatchet adds its own 4, the total never passes 60.
+  { const pc = poolCap(), tp = F.temper.chancePct, cap = F.chanceBonusCap;
+    check(pc === 56 && tp === 4 && cap === 60, `the split is 56 + 4 = 60 (pool cap ${pc}, tempering ${tp}, total ${cap})`);
+    // the formula itself
+    check(bonusTotal(56, 0) === 56 && bonusTotal(56, 4) === 60, '56 pool points + 0 tempering = 56, + 4 tempering = 60');
+    check(bonusTotal(70, 0) === 56 && bonusTotal(70, 4) === 60 && bonusTotal(1000, 1000) === 60 && bonusTotal(-5, 0) === 0, 'more than 56 pool points: 56 untempered, 60 tempered; nothing ever passes 60');
+    check(bonusTotal(30, 4) === 34 && bonusTotal(55.5, 4) === 59.5 && bonusTotal(30, 0) === 30, 'below the cap a tempered hatchet simply adds its 4 (the old behaviour: weaker setups are untouched)');
+    check(Math.abs(effectiveChance(0.4, 62, 4) / 0.4 - 1.6) < 1e-12 && Math.abs(effectiveChance(0.4, 62, 0) / 0.4 - 1.56) < 1e-12 && effectiveChance(0.9, 62, 4) === F.maxChance, 'effectiveChance applies the split cap and the 95% ceiling');
+    // the same through real states: Sanctum tier 5 + full gives a pool of exactly 56; adding Haste pushes it to 62
+    const a = ACTIONS.chop_starwood, top = (o: { tempered?: boolean; draught?: string }) => { const s = topBench('forestry', 99, 'full', { sanctum: 5, ...o }); s.aetherCache = true; return s; };
+    const at56 = top({}), at56t = top({ tempered: true }), over = top({ draught: 'artisans_haste' }), overT = top({ draught: 'artisans_haste', tempered: true });
+    const P = (s: PlayerState) => chopParts(s, a, collectMods(s)), applied = (s: PlayerState) => chopBonusApplied(s, a, collectMods(s)), chance = (s: PlayerState) => chopChance(s, a, collectMods(s), false);
+    check(Math.abs(P(at56).pool - 56) < 1e-9 && P(at56).tool === 0 && Math.abs(applied(at56) - 56) < 1e-9, `56 pool + untempered: bonus ${applied(at56)}`);
+    check(Math.abs(P(at56t).pool - 56) < 1e-9 && P(at56t).tool === 4 && Math.abs(applied(at56t) - 60) < 1e-9, `56 pool + tempered: bonus ${applied(at56t)}`);
+    check(P(over).pool > 56 && Math.abs(applied(over) - 56) < 1e-9, `over 56 untempered: pool ${P(over).pool.toFixed(1)} counts as 56`);
+    check(P(overT).pool > 56 && Math.abs(applied(overT) - 60) < 1e-9, `over 56 tempered: pool ${P(overT).pool.toFixed(1)} counts as 56, plus 4 = 60`);
+    const gain = chance(overT) / chance(over) - 1;
+    check(Math.abs(chance(overT) / chance(over) - 1.6 / 1.56) < 1e-12 && gain > 0.025, `tempering is worth ${(gain * 100).toFixed(2)}% chop chance at the strongest stack (it was 0.00%)`);
+    check([at56, at56t, over, overT].every(s => applied(s) <= cap), 'the applied bonus never passes 60 on any of the four');
+    // the runtime's preview is the same number: hourly rates move by the same ratio
+    const xr = (s: PlayerState) => ratesFor(s, a).xpHr; check(xr(overT) > xr(over) * 1.015 && xr(overT) < xr(over) * 1.03, `XP/h ${k(xr(over))} → ${k(xr(overT))} with tempering at the strongest stack`);
+    // weaker stack: identical to the old single cap
+    { const w = bench(60, 'cobalt_hatchet', true), wt = bench(60, 'cobalt_hatchet_tempered', true), A = ACTIONS.chop_yew, m = collectMods(w), pw = chopParts(w, A, m), q = rawChance(A.chop!.c, A.chop!.pi, ITEMS.cobalt_hatchet.tool!.power!, 60);
+      check(Math.abs(chopChance(w, A, m, false) - Math.min(F.maxChance, q * (1 + Math.min(cap, pw.pool) / 100))) < 1e-12 && Math.abs(chopChance(wt, A, collectMods(wt), false) - Math.min(F.maxChance, q * (1 + Math.min(cap, pw.pool + tp) / 100))) < 1e-12, `a geared level-60 setup (pool ${pw.pool.toFixed(1)}) behaves exactly as before`); }
+    // removing and switching hatchets
+    { const s = top({ tempered: true }); startAction(s, 'chop_starwood'); for (let i = 0; i < 300; i++) tick(s);
+      const cT = chance(s), baseId = (s.toolbelt.hatchet as string).replace('_tempered', ''); addItem(s, baseId, 1); s.augments[baseId] = JSON.parse(JSON.stringify(s.augments[s.toolbelt.hatchet as string]));   // the same gizmos on both, so only the tempering differs
+      check(equip(s, baseId) === null && s.activity?.kind === 'skill' && P(s).tool === 0 && count(s, baseId + '_tempered') === 1, 'switching to the untempered hatchet mid-gather removes the 4 points and keeps the task going');
+      const cU = chance(s); check(Math.abs(cT / cU - 1.6 / 1.56) < 1e-12, `the next swing uses the new chance (${(cT * 100).toFixed(2)}% → ${(cU * 100).toFixed(2)}%)`);
+      check(equip(s, baseId + '_tempered') === null && Math.abs(chance(s) - cT) < 1e-12 && count(s, baseId) === 1, 'switching back restores it exactly, and no hatchet is lost or counted twice');
+      const none = serialize(s); s.toolbelt.hatchet = null; check(P(s).tool === 0 && chopChance(s, a, collectMods(s), false) === 0 && serialize(s) !== none, 'with no hatchet in the toolbelt there is no bonus and no chance');
+      check(P(top({ tempered: true })).tool === 4 && P(top({})).tool === 0, 'the 4 points come from the equipped hatchet alone: a tempered one in the vault adds nothing'); }
+    { const s = top({}); addItem(s, ITEM_LIST.find(i => i.id === (s.toolbelt.hatchet as string) + '_tempered')!.id, 3); check(P(s).tool === 0, 'tempered hatchets in the vault do not count (no double counting)'); }
+    // maximum-buff offline progression: the same ticks, the same seed, the same result, and the tempered one earns more
+    { const mk = (tempered: boolean) => { const s = top({ draught: 'artisans_haste', tempered }); s.rng = 31415; return s; };
+      const t = mk(true), o = mk(true), u = mk(false); startAction(t, 'chop_starwood'); startAction(o, 'chop_starwood'); startAction(u, 'chop_starwood');
+      const x0 = t.skills.forestry.xp; for (let i = 0; i < 72000; i++) tick(t); simulateOffline(o, 12 * 3600 * 1000); simulateOffline(u, 12 * 3600 * 1000);
+      const dt = t.skills.forestry.xp - x0, doff = o.skills.forestry.xp - x0, du = u.skills.forestry.xp - x0;
+      check(Math.abs(dt - doff) <= 1e-9 * dt && count(t, 'starwood_log') === count(o, 'starwood_log'), `12 h at the strongest stack: offline equals ticking (${k(dt)} XP, ${count(o, 'starwood_log')} logs)`);
+      check(doff > du && doff / du < 1.04, `and the tempered hatchet earns ${((doff / du - 1) * 100).toFixed(1)}% more than the untempered one`);
+      const pre = ratesFor(mk(true), a).xpHr * 12; check(Math.abs(doff / pre - 1) < 0.03, `offline XP is within 3% of the preview (${k(doff)} against ${k(pre)})`); }
+  }
+
 }
 
 console.log(failures ? `\n${failures} CHECK(S) FAILED` : '\nall checks passed');

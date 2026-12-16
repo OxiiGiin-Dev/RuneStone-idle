@@ -152,7 +152,7 @@ tab slept more than 30 seconds it calls `simulateOffline()` instead.
   curve is tuned on that. Felling Focus and Vein Surges (`seizeSurge` in `engine/skilling.ts`) are the only active
   procs. `deserialize()` strips `trainingMode`/`flow`/`inTheZone`/sunk stats and refunds Runic Catalysts at
   `CATALYST_REFUND` GC each. Do not reintroduce a mode switcher.
-- **Forestry.** Felling Focus is rolled per swing (`perSwing` in `data/opportunities.ts`, `rollOpportunity` in `engine/skilling.ts`); its 1/35 chance is derived by `tools/balance/forestry.ts`. Change it only with the calculator. Details in `docs/FORESTRY.md`.
+- **Forestry.** Felling Focus is rolled per swing (`perSwing` in `data/opportunities.ts`, `rollOpportunity` in `engine/skilling.ts`); its 1/35 chance is derived by `tools/balance/forestry.ts`. Change it only with the calculator. The chop-chance bonus has a split cap: pool at most 56, a tempered hatchet adds its 4, total 60 (`bonusTotal`/`effectiveChance` in `data/forestry.ts`, the only place the rule lives). Details in `docs/FORESTRY.md`.
 - **Running task UI.** The sticky top bar (`rBanner`) is the only progress bar and Stop for a skill task; the running
   card gets `.act.on` and a "Running" badge. Do not add a second status card in `#r-live`.
 - All percentage bonuses are **additive** with each other (`xpMultiplier` and `xpFactor` in `core.ts`).
@@ -440,7 +440,7 @@ carries the Apple meta tags. There is no service worker; add one only together w
 | Tool | What it checks |
 | --- | --- |
 | `tools/sim.ts` | XP table; Exchange arbitrage; rates per method; drop-rate statistics; boss win rates; 12-hour offline runs and replay determinism; every subsystem's rules; every save migration. Ends with `all checks passed`. |
-| `tools/balance/forestry.ts` | Forestry calculator: hours by profile, per-swing Felling Focus (solved, not hardcoded), hatchet upgrades, Heartwood (1 per 200), the modifier-cap study; composition checked against `ratesFor`. Ends with `all forestry balance checks passed`. |
+| `tools/balance/forestry.ts` | Forestry calculator: hours by profile, per-swing Felling Focus (solved, not hardcoded), hatchet upgrades, Heartwood (1 per 200), the 56 + 4 split-cap study; composition checked against `ratesFor`. Ends with `all forestry balance checks passed`. |
 | `tools/pacing.ts` | Hours 1→99 for every skill in every gear profile; combat simulated tick by tick; Sanctum bands. Ends with `all pacing checks passed`. |
 | `tools/art/check.ts` | Every manifest entry has a file and every file an entry; paths relative; stored sizes and byte budgets; every item, creature, boss and workshop resolves; unknown ids resolve to `null`. Ends with `all art checks passed`. |
 | `tools/art.mjs` | Custom art in the browser at three sizes: all pictures load, lazy and eager placement, no layout shift on delayed load, Built-In Icons Only, broken-picture fallback, style bible on every file, tick rate. |
@@ -448,7 +448,7 @@ carries the Apple meta tags. There is no service worker; add one only together w
 | `tools/a11y.mjs` (+ `tools/lib/contrast.mjs`) | Keyboard, focus, ARIA, contrast and reduced motion at three sizes: Escape layering and focus return, Tab traps, every shortcut and every guard, names and states of all controls on every screen, AA contrast of every text run, 3:1 control outlines, announcement rate, tick rate. |
 | `tools/responsive.mjs` | Section 10's layout rules at six viewport sizes, with real clicks and taps. |
 | `tools/crawl.mjs` | Presses every action in every view; `VIEWPORT=desktop\|tablet\|mobile`. |
-| `tools/menu.mjs`, `apothecary.mjs`, `skyport.mjs`, `ranch.mjs`, `trails.mjs`, `juice.mjs` | Feature flows with stocked saves. |
+| `tools/menu.mjs`, `apothecary.mjs`, `skyport.mjs`, `ranch.mjs`, `trails.mjs`, `forestry.mjs`, `juice.mjs` | Feature flows with stocked saves. |
 
 When a harness check fails after a change, decide whether the change or the expectation is wrong; do not loosen a
 pace or economy assertion to make it pass. Hand-built test states must call `backfillLog(s)` and set

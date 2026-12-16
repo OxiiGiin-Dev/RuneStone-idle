@@ -35,8 +35,8 @@ import {
   activityLabel, buy, buyPrice, buyReward, consume, deserialize, dismiss, equip, familiarTicks, migrationNotes, moveBar, openItem, sell, sellPrice, serialize,
   simulateOffline, slotRelic, stopActivity, summon, tick, toggleBar, unequip, unslotRelic,
 } from '../engine/game';
-import { FORESTRY, groveRegrow, groveTrees, groveUptime } from '../data/forestry';
-import { actionSpeed, blocker, catchBreath, chainBlocker, chainRates, chopBonus, chopChance, groveStanding, stepFor, ratesFor, runeBatch, runeMult, salvagePreview, seizeSurge, startAction } from '../engine/skilling';
+import { FORESTRY, groveRegrow, groveTrees, groveUptime, poolCap } from '../data/forestry';
+import { actionSpeed, blocker, catchBreath, chainBlocker, chainRates, chopBonusApplied, chopChance, groveStanding, stepFor, ratesFor, runeBatch, runeMult, salvagePreview, seizeSurge, startAction } from '../engine/skilling';
 import { CREST, icon } from './icons';
 import { close as closeInspect, initInspect, inspecting, sync as syncInspect, toggle as toggleInspect } from './inspect';
 import { itemCard, monsterCard } from './inspectCards';
@@ -321,8 +321,8 @@ function liveSkill(skill: SkillId) {
       ${vein ? `<div class="meter surge">${icon('gem', '#38BDF8')}<div><b>Vein Surge!</b><small>A rich seam is glowing — ${clock(S.surge!.ticks)} left. Strike it for five ores at once.</small></div><button class="btn cyan" data-act="surge">Strike the vein</button></div>` : ''}`;
   }
   if (skill === 'forestry') {
-    const h = S.toolbelt.hatchet ? ITEMS[S.toolbelt.hatchet] : null, mods = collectMods(S), b = h ? Math.min(FORESTRY.chanceBonusCap, chopBonus(S, ACTIONS.chop_ash, mods)) : 0;
-    extra = `<div class="meter">${icon('axe', '#7FB069')}<div><b>${h ? `${h.name} <span class="dim">· power ${fmt(h.tool!.power ?? 0)}${h.tool!.chancePct ? ` · tempered +${h.tool!.chancePct}%` : ''}</span>` : '<span class="neg">No hatchet</span>'}</b><small>Every ${(FORESTRY.attemptTicks * 0.6).toFixed(1)} s you swing and roll the tree's chop chance: a better hatchet and a higher level raise it, up to about 1.3× the tree's chance at its requirement. Bonuses on top: <b>+${b.toFixed(0)}%</b> of ${FORESTRY.chanceBonusCap}% max. Hatchets are made at Forging.</small></div></div>`;
+    const h = S.toolbelt.hatchet ? ITEMS[S.toolbelt.hatchet] : null, mods = collectMods(S), b = h ? chopBonusApplied(S, ACTIONS.chop_ash, mods) : 0;
+    extra = `<div class="meter">${icon('axe', '#7FB069')}<div><b>${h ? `${h.name} <span class="dim">· power ${fmt(h.tool!.power ?? 0)}${h.tool!.chancePct ? ` · tempered +${h.tool!.chancePct}%` : ''}</span>` : '<span class="neg">No hatchet</span>'}</b><small>Every ${(FORESTRY.attemptTicks * 0.6).toFixed(1)} s you swing and roll the tree's chop chance: a better hatchet and a higher level raise it, up to about 1.3× the tree's chance at its requirement. Bonuses on top: <b>+${b.toFixed(0)}%</b> of ${FORESTRY.chanceBonusCap}% max (${poolCap()} from everything else, ${FORESTRY.temper.chancePct} from a tempered hatchet). Hatchets are made at Forging.</small></div></div>`;
   }
   if (skill === 'forestry' && S.surge?.kind === 'felling') {
     const sg = S.surge;
