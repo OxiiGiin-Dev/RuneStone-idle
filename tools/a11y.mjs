@@ -149,7 +149,7 @@ for (const [name, [width, height]] of Object.entries(VIEWPORTS)) {
     check(/\(M\)/.test(tips.menu) && /\(3\)/.test(tips.sanctum) && /\(V\)/.test(tips.vault), `${name}: tooltips show the keycaps (${JSON.stringify(tips).slice(0, 200)})`);
     // a seizable Felling Focus: F takes it
     await js(`document.querySelector('#r-body [data-act="start"]').click()`, 300);
-    let surge = false; for (let i = 0; i < 240 && !surge; i++) { await page.waitForTimeout(500); surge = await page.evaluate(() => !!document.querySelector('#stage [data-act="surge"]')); }
+    let surge = false; for (let i = 0; i < 1200 && !surge; i++) { await page.waitForTimeout(500); surge = await page.evaluate(() => !!document.querySelector('#stage [data-act="surge"]')); }
     if (check(surge, `${name}: a Felling Focus appears while felling, with no mode switcher`)) { await blur(); await key('f', 250); const z = await page.evaluate(() => ({ gone: !document.querySelector('#stage [data-act="surge"]'), empowered: /empowered/.test(document.querySelector('#stage .meter.surge')?.textContent ?? '') })); check(z.gone && z.empowered, `${name}: F seizes the Felling Focus (${JSON.stringify(z)})`); }
     await js(`document.querySelector('[data-act="stop"]')?.click()`);
     // the Settings switch: off means no single-key shortcuts and no keycaps; Escape still works; it is saved

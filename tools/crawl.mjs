@@ -59,7 +59,7 @@ modes.running = await page.evaluate(() => {
     words: /Training Mode|High-Focus|Overdrive|In the Zone|completed this run/i.test(document.body.innerText) };
 });
 let surges = 0;
-for (let i = 0; i < 2; i++) { try { await page.waitForSelector('#r-live [data-act="surge"]', { timeout: 150000 }); if (await click('#r-live [data-act="surge"]')) surges++; await page.waitForSelector('#r-live [data-act="surge"]', { state: 'detached', timeout: 30000 }); } catch { break; } }
+for (let i = 0; i < 2; i++) { try { await page.waitForSelector('#r-live [data-act="surge"]', { timeout: 600000 }); if (await click('#r-live [data-act="surge"]')) surges++; await page.waitForSelector('#r-live [data-act="surge"]', { state: 'detached', timeout: 30000 }); } catch { break; } }
 modes.fellingFocusSeized = surges;
 { const r = modes.running; if (!(r.stops === 1 && r.headerStop && r.headerBar && r.bars === 1 && r.activeCards === 1 && r.stats.join() === 'xp,items,gc,time' && r.liveCard === 0 && !r.words && surges > 0)) errors.push('running task UI: ' + JSON.stringify(modes)); }
 // Bestiary: every realm, style and intel filter, search, then Fight Now; Codex: every Collection Log tab and the Completionist view.

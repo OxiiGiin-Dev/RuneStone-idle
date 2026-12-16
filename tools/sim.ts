@@ -23,7 +23,10 @@ import { GREENFINGER, grimy, HERB_IDS, PLOT_LEVELS, plotsAt, RANCH_SHOP, SEEDS, 
 import { chainBlocker, chainRates, stepFor, workflow } from '../src/engine/skilling';
 import { targetRate, PACED_SKILLS } from '../src/data/pace';
 import { FORESTRY, groveRegrow, groveTrees, groveUptime, hatchetPower, levelFactor, rawChance, softCeiling, toolFactor } from '../src/data/forestry';
-import { canBuy, isGatheringTool } from '../src/data/content';
+import { canBuy, isGatheringTool, REWARDS } from '../src/data/content';
+import { OPPORTUNITIES } from '../src/data/opportunities';
+import { focusShare, focusSwings } from '../src/data/forestry';
+import { seizeSurge } from '../src/engine/skilling';
 import { buy } from '../src/engine/game';
 import { harvest, ripe } from '../src/engine/ranch';
 import { LIVE_SKILLS, SKILLS } from '../src/data/skills';
@@ -1118,14 +1121,16 @@ console.log('\n== Previews against play: every skill ==');
     const got = { xp: (s.skills[skill].xp - x0) / HOURS, items: (have(s) - i0) / HOURS };
     const dx = off(got.xp, want.xp), di = ref.mode === 'imbue' ? 0 : off(got.items, want.items);
     rows++; if (dx > worst.off) worst = { off: dx, what: skill }; if (di > worstI.off) worstI = { off: di, what: skill };
-    check(dx < 0.01 && di < 0.01, `${skill} on ${ref.id}: previewed ${k(want.xp)} XP and ${want.items.toFixed(0)} items an hour; ${HOURS} h of ticks gave ${k(got.xp)} and ${got.items.toFixed(0)}`);
+    const tol = skill === 'forestry' ? 0.03 : 0.01;   // Forestry's grove outcome is lumpy: Felling Focus windows and grove timers give an 8 h run a standard deviation near 0.8%
+    check(dx < tol && di < tol, `${skill} on ${ref.id}: previewed ${k(want.xp)} XP and ${want.items.toFixed(0)} items an hour; ${HOURS} h of ticks gave ${k(got.xp)} and ${got.items.toFixed(0)}`);
     // GC/hr: the preview is the Exchange value of what was made less what was used
     if (!ref.chain && !ref.drops?.length) { const worth = (p: PlayerState) => Object.entries(p.vault).reduce((t, [id, q]) => t + ITEMS[id].value * q, 0); const b = deserialize(serialize(probe)); b.rng = 7; stock(b, ref); const w0 = worth(b); startAction(b, ref.id); for (let i = 0; i < HOURS * 6000; i++) tick(b);
       const dg = Math.abs((worth(b) - w0) / HOURS - want.gc) / Math.max(1, Math.abs(want.gc), want.xp * 0.05); if (dg > worstG.off) worstG = { off: dg, what: skill }; check(dg < 0.01, `${skill} on ${ref.id}: previewed ${k(want.gc)} GC an hour, the vault's value moved by ${k((worth(b) - w0) / HOURS)}`); }
     // away from the keyboard the same task earns the same
-    const b = deserialize(serialize(probe)); b.rng = 99; stock(b, ref); const bx = b.skills[skill].xp, bi = have(b);
+    const b = deserialize(serialize(probe)); b.rng = 4242; stock(b, ref); const bx = b.skills[skill].xp, bi = have(b);
     startAction(b, ref.id); simulateOffline(b, HOURS * 3600 * 1000); const ox = (b.skills[skill].xp - bx) / HOURS, oi = (have(b) - bi) / HOURS, o = Math.max(off(ox, want.xp), ref.mode === 'imbue' ? 0 : off(oi, want.items));
-    if (o > worstO.off) worstO = { off: o, what: skill }; check(o < 0.01, `${skill}: offline catch-up gave ${k(ox)} XP and ${oi.toFixed(0)} items an hour against a preview of ${k(want.xp)} and ${want.items.toFixed(0)}`);
+    check(Math.abs(ox - got.xp) <= 1e-9 * Math.max(1, got.xp) && Math.abs(oi - got.items) <= 1e-9 * Math.max(1, got.items), `${skill}: the same seed gives the same XP and items offline as in ${HOURS} h of ticks (${k(ox)} vs ${k(got.xp)})`);
+    if (o > worstO.off) worstO = { off: o, what: skill }; check(o < tol, `${skill}: offline catch-up gave ${k(ox)} XP and ${oi.toFixed(0)} items an hour against a preview of ${k(want.xp)} and ${want.items.toFixed(0)}`);
     lines.push(`  ${pad(SKILLS[skill].name, 13)}${pad(ref.name, 30)}${pad(`${k(want.xp)} xp/h`, 14)}${pad(`${want.items.toFixed(0)} items/h`, 18)}${pad(`${k(want.gc)} gc/h`, 16)}→ ticks ${k(got.xp)} xp/h, ${got.items.toFixed(0)} items/h · away ${k(ox)} xp/h, ${oi.toFixed(0)} items/h`);
   }
   console.log(`  ${pad('skill', 13)}${pad('rated on (level 90)', 30)}preview                                        measured over ${HOURS} h of ticks, and over ${HOURS} h away`); for (const l of lines) console.log(l);
@@ -1350,6 +1355,75 @@ console.log('\n== Forestry: chop model, groves, Heartwood, tempering, crafted-on
     const o = bench(60, ref(60)); startAction(o, 'chop_yew'); simulateOffline(o, 12 * 3600 * 1000); check(o.surge?.empowered !== true, 'time away never seizes a Focus');
     const q = newPlayer(1); q.skills.quarrying.xp = XP_TABLE[60]; startAction(q, 'mine_iron_ore'); let vein = 0, fell = 0; for (let i = 0; i < 30000; i++) { tick(q); if (q.surge?.kind === 'vein') vein++; if (q.surge?.kind === 'felling') fell++; }
     check(vein > 0 && fell === 0, 'Vein Surges still come from Quarrying alone'); }
+
+  // 8. Felling Focus is rolled on every swing, hit or miss (the approved 20% seized gain on every method).
+  check(OPPORTUNITIES.felling.perSwing === true && !OPPORTUNITIES.vein.perSwing && OPPORTUNITIES.felling.chance === F.focus.chance, 'Felling Focus rolls per swing; Vein Surges still roll per action');
+  const swingStats = (label: string, s: PlayerState, id: string, ticks = 400000) => {
+    startAction(s, id); const a = s.activity as { progress: number };
+    let swings = 0, boosted = 0, rolls = 0, starts = 0, last = -1e9, minGap = 1e9, overlap = 0;
+    for (let t = 0; t < ticks; t++) {
+      const before = s.surge?.kind === 'felling', p0 = a.progress; tick(s);
+      if (a.progress < p0 || (p0 === F.attemptTicks - 1)) {                          // a swing resolved this tick
+        swings++; if (before) boosted++; else { rolls++; if (s.surge?.kind === 'felling') { starts++; minGap = Math.min(minGap, t - last); last = t; } }
+      }
+      if (before && s.surge && s.surge.kind !== 'felling') overlap++;
+    }
+    const cycles = starts, rel = 0.85 / Math.sqrt(Math.max(1, cycles)), x = collectMods(s), want = focusShare(1, x.surgeMult + x.fellingMult);
+    const share = boosted / swings, perRoll = starts / rolls, s1 = F.focus.chance * (1 + x.surgeMult + x.fellingMult);
+    check(Math.abs(share / want - 1) < 3 * rel + 0.01, `${label}: ${(share * 100).toFixed(2)}% of swings run under a Focus (formula ${(want * 100).toFixed(2)}%, ${starts} windows)`);
+    check(Math.abs(perRoll / s1 - 1) < 4 / Math.sqrt(rolls * s1) + 0.01, `${label}: a Focus starts on ${(perRoll * 100).toFixed(3)}% of free swings (configured ${(s1 * 100).toFixed(3)}%), however often those swings land`);
+    check(minGap >= F.focus.ticks + 2 && overlap === 0, `${label}: windows never overlap or stack (shortest gap between starts ${minGap} ticks, window ${F.focus.ticks})`);
+    return { share, perRoll };
+  };
+  const lowP = swingStats('Ash at 1, Bronze (54% to hit)', bench(1, 'bronze_hatchet'), 'chop_ash'), highP = swingStats('Yew at 60 (72% to hit)', bench(60, ref(60)), 'chop_yew'), cape = swingStats('Elder Starwood at 99 with the cape', bench(99, 'aetherite_hatchet'), 'chop_starwood');
+  check(Math.abs(lowP.share - highP.share) < 0.012 && Math.abs(lowP.perRoll - highP.perRoll) < 0.0015, 'the Focus rate is the same on a 54% tree and a 72% tree');
+  check(cape.share > highP.share * 1.2 && cape.share < highP.share * 1.5 && Math.abs(cape.perRoll / highP.perRoll - 1.5) < 0.15, `the level-99 cape makes Focus 50% more frequent (${(cape.perRoll / highP.perRoll).toFixed(2)}× the starts per free swing)`);
+  { // the seized gain in real play: seize every Focus the moment it starts, against ignoring them (same seed, same hatchet)
+    const play = (seize: boolean, id: string, L: number) => { const s = bench(L, ref(L)); startAction(s, id); const x0 = s.skills.forestry.xp; let got = 0;
+      for (let t = 0; t < 300000; t++) { tick(s); if (seize && s.surge && !s.surge.empowered) seizeSurge(s); got += s.skills.forestry.xp - x0; s.skills.forestry.xp = x0; } return got; };
+    for (const [id, L] of [['chop_yew', 60], ['vine_thorn', 40], ['grove_spiritwood', 80]] as const) { const g = play(true, id, L) / play(false, id, L) - 1; check(g > 0.17 && g < 0.23, `${ACTIONS[id].name}: seizing every Focus adds ${(g * 100).toFixed(1)}% XP in real ticks (target 19–21%, noise ±2)`); }
+  }
+  { // switching activity: a Focus is Forestry's. It never doubles other work, never waits for you to come back, never duplicates.
+    const mk = () => { const s = bench(60, ref(60)); s.skills.quarrying.xp = XP_TABLE[60]; s.toolbelt.pickaxe = 'bronze_pickaxe'; s.surge = { kind: 'felling', ticks: 30, empowered: true }; return s; };
+    const a = mk(), b = mk(); b.surge = null; startAction(a, 'mine_iron_ore'); startAction(b, 'mine_iron_ore');
+    for (let t = 0; t < 29; t++) { tick(a); tick(b); }
+    check(a.skills.quarrying.xp === b.skills.quarrying.xp && count(a, 'iron_ore') === count(b, 'iron_ore'), 'a seized Focus does not double ore or Quarrying XP when you switch to mining');
+    for (let t = 0; t < 40; t++) tick(a); startAction(a, 'chop_yew'); check(a.surge === null || a.surge.empowered !== true, 'a Focus does not wait for you: it runs out while you do something else and cannot be seized later'); }
+  { // the same state with the same ticks gives the same result, with or without a save in the middle (when no Focus is running: it is not saved)
+    const A = bench(80, ref(80)); startAction(A, 'grove_spiritwood'); for (let t = 0; t < 4000 || A.surge; t++) tick(A);
+    const B = deserialize(serialize(A)); B.aetherCache = true; for (const z of [A, B]) backfillLog(z);
+    for (let t = 0; t < 6000; t++) { tick(A); tick(B); }
+    check(serialize(A) === serialize(B) && B.skills.forestry.xp > 0, 'saving and reloading in the middle of a grove changes nothing: 6,000 ticks later the two saves are identical'); }
+  { // Heartwood and the grove through time away: offline = the same ticks, and the stack carries over saves
+    const A = bench(99, 'aetherite_hatchet'); startAction(A, 'grove_starwood'); const B = deserialize(serialize(A)); B.aetherCache = A.aetherCache;
+    for (let t = 0; t < 72000; t++) tick(A); simulateOffline(B, 72000 * 600);
+    check(count(A, 'heartwood') === count(B, 'heartwood') && count(A, 'starwood_log') === count(B, 'starwood_log') && JSON.stringify(A.gather) === JSON.stringify(B.gather) && A.skills.forestry.xp === B.skills.forestry.xp,
+      `12 hours away gives exactly what 72,000 live ticks give (${count(B, 'heartwood')} Heartwood, ${count(B, 'starwood_log')} logs)`);
+    const hw = deserialize(serialize(A)); check(count(hw, 'heartwood') === count(A, 'heartwood') && serialize(deserialize(serialize(hw))) === serialize(hw), 'a vault holding Heartwood loads and reloads unchanged');
+    const old = bench(54, 'cobalt_hatchet_tempered'); addItem(old, 'heartwood', 37); old.gather.forestry.groves.grove_yew = { at: 0, trees: [{ cut: 120, regrow: 0 }, { cut: 0, regrow: 400 }, { cut: 0, regrow: 0 }] };
+    const re = deserialize(serialize(old)); check(count(re, 'heartwood') === 37 && re.toolbelt.hatchet === 'cobalt_hatchet_tempered' && re.gather.forestry.groves.grove_yew.trees[0].cut === 120 && re.gather.forestry.groves.grove_yew.trees[1].regrow === 400, 'Heartwood already owned, a tempered hatchet and grove timers all survive the update unchanged'); }
+  { // the two frozen early saves still load, run Forestry and reload identically
+    for (const f of ['save_boss.json', 'save_away.json']) { const raw = fs.readFileSync(new URL('./fixtures/' + f, import.meta.url), 'utf8'), z = deserialize(raw); z.aetherCache = true; backfillLog(z);
+      check(startAction(z, 'chop_ash') === null, `${f}: starts felling`); for (let t = 0; t < 3000; t++) tick(z); check(serialize(deserialize(serialize(z))) === serialize(z) || (() => { const y = deserialize(serialize(z)); y.aetherCache = true; backfillLog(y); return serialize(deserialize(serialize(y))) === serialize(y); })(), `${f}: reloads identically after 3,000 ticks of felling`); } }
+  { // changing equipment and methods while gathering
+    const s = bench(60, 'cobalt_hatchet'); s.skills.forestry.xp = XP_TABLE[60]; addItem(s, 'cobalt_hatchet_tempered', 1); startAction(s, 'chop_yew'); for (let t = 0; t < 500; t++) tick(s);
+    const m = collectMods(s), c0 = chopChance(s, ACTIONS.chop_yew, m, false), b0 = chopBonus(s, ACTIONS.chop_yew, m);
+    check(equip(s, 'cobalt_hatchet_tempered') === null && s.activity?.kind === 'skill', 'equipping a tempered hatchet mid-felling does not stop the task');
+    const m1 = collectMods(s), c1 = chopChance(s, ACTIONS.chop_yew, m1, false), want = Math.min(F.maxChance, c0 / (1 + b0 / 100) * (1 + (b0 + F.temper.chancePct) / 100));
+    check(Math.abs(c1 - want) < 1e-9 && count(s, 'cobalt_hatchet') === 1, `and the next swing uses it (chance ${(c0 * 100).toFixed(1)}% → ${(c1 * 100).toFixed(1)}%), the old hatchet back in the vault`);
+    for (let t = 0; t < 500; t++) tick(s); startAction(s, 'vine_thorn'); for (let t = 0; t < 500; t++) tick(s); startAction(s, 'grove_yew'); for (let t = 0; t < 500; t++) tick(s);
+    check(s.activity?.kind === 'skill' && s.skills.forestry.xp > XP_TABLE[60], 'switching between tree, vine and grove keeps working'); }
+  { // the level-99 cape in the numbers
+    const s99 = bench(99, 'aetherite_hatchet'), s98 = bench(98, 'aetherite_hatchet'), a = ACTIONS.chop_starwood, m99 = collectMods(s99), m98 = collectMods(s98);
+    check(m99.fellingMult - m98.fellingMult === 0.5 && m99.extraLogPct - m98.extraLogPct === 5, 'at 99 the cape adds 50% Focus frequency and a 5% extra-log chance'); }
+
+  // 9. Gathering tools have no way in except crafting.
+  { const ids = new Set(tools.map(i => i.id)), shops = JSON.stringify([TRAIL_SHOP, RANCH_SHOP, REWARDS]);
+    check([...ids].every(id => !shops.includes('"' + id + '"')), 'no Trail, Ranch or Bounty shop sells a gathering tool');
+    const s = newPlayer(1); s.gc = 1e9; for (const i of ITEM_LIST) if (i.tool && !i.chancePct) { /* all tools below */ }
+    check(ITEM_LIST.filter(i => i.tool?.slot && ['hatchet', 'pickaxe', 'mattock', 'rod', 'harpoon'].includes(i.tool.slot)).every(i => buy(s, i.id, 1) !== null && count(s, i.id) === 0), 'buy() refuses every hatchet, tempered hatchet, pickaxe, mattock, rod and harpoon');
+    check(tools.filter(i => i.tool!.chancePct).length === 6 && tools.filter(i => i.tool!.chancePct).every(i => !i.buyable || !canBuy(i)), 'all six tempered hatchets are unbuyable');
+    const o = newPlayer(1); addItem(o, 'bronze_hatchet', 3); check(sell(o, 'bronze_hatchet', 9) === 3 * ITEMS.bronze_hatchet.value && o.toolbelt.hatchet === 'bronze_hatchet' && count(o, 'bronze_hatchet') === 0, 'selling spare hatchets never touches the one on the toolbelt'); }
 }
 
 console.log(failures ? `\n${failures} CHECK(S) FAILED` : '\nall checks passed');

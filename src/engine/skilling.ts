@@ -121,6 +121,13 @@ function chopTick(s: PlayerState, a: SkillActivity, def: ActionDefinition) {
   a.progress -= FORESTRY.attemptTicks;
   const mods = collectMods(s);
   if (rand(s) < chopChance(s, target, mods)) complete(s, a, target, mods, target !== def);
+  rollOpportunity(s, target, collectMods(s), true);   // Felling Focus is rolled on every swing, so it comes as often on a 95% tree as on a 45% one
+}
+/** Start an optional opportunity (Felling Focus, Vein Surge) if none is running. `swing`: this roll is a swing's, not a finished action's. */
+function rollOpportunity(s: PlayerState, def: ActionDefinition, mods: Mods, swing: boolean) {
+  if (s.surge) return;
+  const o = opportunityFor(def);
+  if (o && !!o.perSwing === swing && rand(s) < o.chance * (1 + mods.surgeMult + (o.multKey ? mods[o.multKey] : 0))) s.surge = { kind: o.id, ticks: o.ticks, empowered: false };
 }
 
 /** Blank Runestones imbued per action: two by hand, more with a Runic Pouch. */
@@ -287,10 +294,7 @@ function complete(s: PlayerState, a: SkillActivity, def: ActionDefinition, mods:
     toast('gold', `Relic Power awakened: ${RELIC_POWERS[def.unlocksRelic].name}`, 'landmark');
   }
 
-  if (!s.surge) {
-    const o = opportunityFor(def);
-    if (o && rand(s) < o.chance * (1 + mods.surgeMult + (o.multKey ? mods[o.multKey] : 0))) s.surge = { kind: o.id, ticks: o.ticks, empowered: false };
-  }
+  rollOpportunity(s, def, mods, false);
   if (def.skill === 'quarrying') s.stamina = Math.max(0, s.stamina - STAMINA_COST);
   trailProgress(s, 'skill', def.id, def.mode === 'imbue' ? n : 1);
   a.done++;

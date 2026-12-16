@@ -17,11 +17,13 @@ export const FORESTRY = {
   /** Caps on the summed chance bonus (percent) and on the extra-log chance (percent). */
   chanceBonusCap: 60,
   extraLogCap: 50,
-  /** Felling Focus: chance per log to start, length in ticks, chance multiplier while it runs. Seizing it doubles logs and XP for the rest of the window. */
-  focus: { chance: 0.05, ticks: 30, mult: 1.25 },
+  /** Felling Focus: chance per swing (every attempt, hit or miss) to start while none runs, length in ticks, chance multiplier while it runs.
+   *  Seizing it doubles logs and XP for the rest of the window. 1/35 is not a guess: it is the value that makes a window cover exactly one
+   *  sixth of all swings, which is a 20.0% gain for a player who seizes every one (tools/balance/forestry.ts solves it and checks this number). */
+  focus: { chance: 1 / 35, ticks: 30, mult: 1.25 },
   /** Ancient groves: ticks a grove tree can be cut, ticks it takes to regrow, XP share of the curve, Heartwood per grove log,
    *  and the circuit size by Forestry level ([level, trees] — the last row that applies wins). */
-  grove: { window: 500, regrow: 1000, share: 1.15, heartwoodChance: 1 / 100, circuit: [[1, 1], [60, 2], [80, 3]] as [number, number][] },
+  grove: { window: 500, regrow: 1000, share: 1.15, heartwoodChance: 1 / 200, circuit: [[1, 1], [60, 2], [80, 3]] as [number, number][] },
   /** Vines: XP share of the curve, and how much more often they shake loose nests and resin than a tree. */
   vine: { share: 1.15, nestMult: 3, resinMult: 2 },
   /** Hatchet tempering at Forging: chop-chance bonus, Heartwood cost by metal, bars of the hatchet's metal, Forging levels above the hatchet's recipe. */
@@ -49,11 +51,15 @@ export const rawChance = (c: number, pi: number, power: number, level: number) =
 export const effectiveChance = (q: number, bonusPct: number) => Math.min(FORESTRY.maxChance, q * (1 + Math.max(0, Math.min(FORESTRY.chanceBonusCap, bonusPct)) / 100));
 /** Chance while a Felling Focus runs. */
 export const focusChance = (p: number) => Math.min(FORESTRY.maxChance, p * FORESTRY.focus.mult);
-/** Share of time a Felling Focus is running, for chance p and surge multiplier m (relic and cape). */
+/** Swings that land inside one Felling Focus window: the first is one attempt after the roll that started it. */
+export const focusSwings = () => Math.floor((FORESTRY.focus.ticks - 1) / FORESTRY.attemptTicks);
+/** Share of swings made while a Felling Focus runs, for surge multiplier m (relic and cape). The roll happens on every swing while no
+ *  Focus runs, so the share does not depend on the chop chance: a cycle is the window's swings plus 1/(s(1+m)) swings waiting for the next roll to hit.
+ *  (The first argument is kept for callers; a chance of zero means no swings at all.) */
 export function focusShare(p: number, m: number) {
   if (p <= 0) return 0;
-  const f = FORESTRY.focus, between = FORESTRY.attemptTicks / (p * f.chance * (1 + m));
-  return f.ticks / (f.ticks + between);
+  const w = focusSwings();
+  return w / (w + 1 / (FORESTRY.focus.chance * (1 + m)));
 }
 /** Average chance over time with Focus left to run by itself. */
 export const averageChance = (p: number, m: number) => { const f = focusShare(p, m); return (1 - f) * p + f * focusChance(p); };

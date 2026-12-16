@@ -152,6 +152,7 @@ tab slept more than 30 seconds it calls `simulateOffline()` instead.
   curve is tuned on that. Felling Focus and Vein Surges (`seizeSurge` in `engine/skilling.ts`) are the only active
   procs. `deserialize()` strips `trainingMode`/`flow`/`inTheZone`/sunk stats and refunds Runic Catalysts at
   `CATALYST_REFUND` GC each. Do not reintroduce a mode switcher.
+- **Forestry.** Felling Focus is rolled per swing (`perSwing` in `data/opportunities.ts`, `rollOpportunity` in `engine/skilling.ts`); its 1/35 chance is derived by `tools/balance/forestry.ts`. Change it only with the calculator. Details in `docs/FORESTRY.md`.
 - **Running task UI.** The sticky top bar (`rBanner`) is the only progress bar and Stop for a skill task; the running
   card gets `.act.on` and a "Running" badge. Do not add a second status card in `#r-live`.
 - All percentage bonuses are **additive** with each other (`xpMultiplier` and `xpFactor` in `core.ts`).
@@ -439,7 +440,7 @@ carries the Apple meta tags. There is no service worker; add one only together w
 | Tool | What it checks |
 | --- | --- |
 | `tools/sim.ts` | XP table; Exchange arbitrage; rates per method; drop-rate statistics; boss win rates; 12-hour offline runs and replay determinism; every subsystem's rules; every save migration. Ends with `all checks passed`. |
-| `tools/balance/forestry.ts` | Forestry calculator: hours by profile, Felling Focus, hatchet upgrades, Heartwood; composition checked against `ratesFor`. Ends with `all forestry balance checks passed`. |
+| `tools/balance/forestry.ts` | Forestry calculator: hours by profile, per-swing Felling Focus (solved, not hardcoded), hatchet upgrades, Heartwood (1 per 200), the modifier-cap study; composition checked against `ratesFor`. Ends with `all forestry balance checks passed`. |
 | `tools/pacing.ts` | Hours 1→99 for every skill in every gear profile; combat simulated tick by tick; Sanctum bands. Ends with `all pacing checks passed`. |
 | `tools/art/check.ts` | Every manifest entry has a file and every file an entry; paths relative; stored sizes and byte budgets; every item, creature, boss and workshop resolves; unknown ids resolve to `null`. Ends with `all art checks passed`. |
 | `tools/art.mjs` | Custom art in the browser at three sizes: all pictures load, lazy and eager placement, no layout shift on delayed load, Built-In Icons Only, broken-picture fallback, style bible on every file, tick rate. |

@@ -15,8 +15,10 @@ export interface Opportunity {
   skill: SkillId;
   /** Only these action modes can start it (all modes of the skill when absent). */
   modes?: ActionDefinition['mode'][];
-  /** Chance per completed action, before multipliers. */
+  /** Chance per completed action (per swing when `perSwing`), before multipliers. */
   chance: number;
+  /** Rolled on every swing of a chop action, hit or miss, instead of once per finished action. */
+  perSwing?: boolean;
   /** Length of the window in ticks. */
   ticks: number;
   /** A StatMods key added to the shared surge multiplier for this opportunity only. */
@@ -24,7 +26,7 @@ export interface Opportunity {
   name: string;
 }
 export const OPPORTUNITIES: Record<OpportunityId, Opportunity> = {
-  felling: { id: 'felling', skill: 'forestry', modes: ['gather'], chance: FORESTRY.focus.chance, ticks: FORESTRY.focus.ticks, multKey: 'fellingMult', name: 'Felling Focus' },
+  felling: { id: 'felling', skill: 'forestry', modes: ['gather'], chance: FORESTRY.focus.chance, perSwing: true, ticks: FORESTRY.focus.ticks, multKey: 'fellingMult', name: 'Felling Focus' },
   vein: { id: 'vein', skill: 'quarrying', chance: 0.04, ticks: 20, name: 'Vein Surge' },
 };
 export const OPPORTUNITY_LIST = Object.values(OPPORTUNITIES);
