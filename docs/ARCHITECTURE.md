@@ -34,7 +34,7 @@ an editor draft.
 | 2 | Folder structure, skill registry (29 skills), content schemas and validation, player state, core engine | Done |
 | 3 | Developer content editor: items, equipment, recipes, gathering, monsters, skills, shops, buffs, enhancements, rules; validation, balance preview, drafts, import and export | Done |
 | 4 | XP and levels, inventory, toolbelt, idle gathering and crafting, Exchange, skill-shop framework, Runic Tokens, save and load, offline progress | Done |
-| 5 | Forestry on the durability framework, ten hatchet tiers, Forging recipes, balance | Started: framework, ten provisional hatchet tiers, one tree (Ash, from the approved example). Trees, XP and Forging need approved numbers |
+| 5 | Forestry on the durability framework, ten hatchet tiers, Forging recipes, balance | Proposal in content (provisional): ten trees, ten hatchets, ten Forging recipes, bars at the Exchange, the `remainder` rule; Forestry V2 calculator. Awaiting approval; tempering and the Lodge catalog follow it |
 | 6–9 | Remaining Gathering skills, Artisan skills, combat and support, integration and release | Not started |
 
 ## What is reused from V1

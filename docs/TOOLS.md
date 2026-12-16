@@ -33,15 +33,15 @@ spare tools can be sold; tools on the toolbelt cannot (they are not in the vault
 | Tool | Id | Skill | Type | Tier | Level | power | speed | critChance | penetration | efficiency | handling | Enhancement | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Bronze Hatchet | `bronze_hatchet` | forestry | hatchet | 1 | 1 | 100 | 0 | 2 | 0 | 0 | 50 | — | starter, provisional |
-| Iron Hatchet | `iron_hatchet` | forestry | hatchet | 2 | 10 | 160 | 1 | 2.5 | 5 | 1 | 54 | — | provisional |
-| Steel Hatchet | `steel_hatchet` | forestry | hatchet | 3 | 20 | 220 | 2 | 3 | 10 | 2 | 58 | — | provisional |
-| Mithryl Hatchet | `mithryl_hatchet` | forestry | hatchet | 4 | 30 | 280 | 3 | 3.5 | 15 | 3 | 62 | — | provisional |
-| Adamantite Hatchet | `adamantite_hatchet` | forestry | hatchet | 5 | 40 | 340 | 4 | 4 | 20 | 4 | 66 | — | provisional |
-| Cobalt Hatchet | `cobalt_hatchet` | forestry | hatchet | 6 | 50 | 400 | 5 | 4.5 | 25 | 5 | 70 | tempering | provisional |
-| Runesteel Hatchet | `runesteel_hatchet` | forestry | hatchet | 7 | 60 | 460 | 6 | 5 | 30 | 6 | 74 | tempering | provisional |
-| Aetherium Hatchet | `aetherium_hatchet` | forestry | hatchet | 8 | 70 | 520 | 7 | 5.5 | 35 | 7 | 78 | tempering | provisional |
-| Sunforged Hatchet | `sunforged_hatchet` | forestry | hatchet | 9 | 80 | 580 | 8 | 6 | 40 | 8 | 82 | tempering | provisional |
-| Abyssal Aetherite Hatchet | `aetherite_hatchet` | forestry | hatchet | 10 | 90 | 640 | 10 | 7 | 50 | 10 | 88 | tempering | provisional |
+| Iron Hatchet | `iron_hatchet` | forestry | hatchet | 2 | 10 | 170 | 1 | 2.5 | 8 | 1 | 54 | — | provisional |
+| Steel Hatchet | `steel_hatchet` | forestry | hatchet | 3 | 20 | 245 | 2 | 3 | 16 | 2 | 58 | — | provisional |
+| Mithryl Hatchet | `mithryl_hatchet` | forestry | hatchet | 4 | 30 | 320 | 3 | 3.5 | 24 | 3 | 62 | — | provisional |
+| Adamantite Hatchet | `adamantite_hatchet` | forestry | hatchet | 5 | 40 | 395 | 4 | 4 | 32 | 4 | 66 | — | provisional |
+| Cobalt Hatchet | `cobalt_hatchet` | forestry | hatchet | 6 | 50 | 470 | 5 | 4.5 | 40 | 5 | 70 | tempering | provisional |
+| Runesteel Hatchet | `runesteel_hatchet` | forestry | hatchet | 7 | 60 | 540 | 6 | 5 | 50 | 6 | 74 | tempering | provisional |
+| Aetherium Hatchet | `aetherium_hatchet` | forestry | hatchet | 8 | 70 | 605 | 7 | 5.5 | 60 | 7 | 78 | tempering | provisional |
+| Sunforged Hatchet | `sunforged_hatchet` | forestry | hatchet | 9 | 80 | 665 | 8 | 6 | 72 | 8 | 82 | tempering | provisional |
+| Abyssal Aetherite Hatchet | `aetherite_hatchet` | forestry | hatchet | 10 | 90 | 730 | 10 | 7 | 90 | 10 | 88 | tempering | provisional |
 <!-- /generated:tools -->
 
 ## Enhancements

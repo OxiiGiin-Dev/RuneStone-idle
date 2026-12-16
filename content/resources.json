@@ -9,7 +9,7 @@
       "toolType": "hatchet",
       "durability": 500,
       "hardness": 0,
-      "xp": 25,
+      "xp": 10,
       "baseTicks": 4,
       "drops": [
         {
@@ -19,6 +19,195 @@
       ],
       "icon": "tree",
       "tint": "#C8B98A",
+      "provisional": true
+    },
+    {
+      "id": "tree_oak",
+      "name": "Oak",
+      "skill": "forestry",
+      "group": "Trees",
+      "level": 10,
+      "toolType": "hatchet",
+      "durability": 850,
+      "hardness": 8,
+      "xp": 17.5,
+      "baseTicks": 4,
+      "drops": [
+        {
+          "item": "oak_log",
+          "qty": 1
+        }
+      ],
+      "icon": "tree",
+      "tint": "#B08D57",
+      "provisional": true
+    },
+    {
+      "id": "tree_willow",
+      "name": "Willow",
+      "skill": "forestry",
+      "group": "Trees",
+      "level": 20,
+      "toolType": "hatchet",
+      "durability": 1225,
+      "hardness": 16,
+      "xp": 26,
+      "baseTicks": 4,
+      "drops": [
+        {
+          "item": "willow_log",
+          "qty": 1
+        }
+      ],
+      "icon": "tree",
+      "tint": "#A7B97C",
+      "provisional": true
+    },
+    {
+      "id": "tree_maple",
+      "name": "Maple",
+      "skill": "forestry",
+      "group": "Trees",
+      "level": 30,
+      "toolType": "hatchet",
+      "durability": 1600,
+      "hardness": 24,
+      "xp": 35,
+      "baseTicks": 4,
+      "drops": [
+        {
+          "item": "maple_log",
+          "qty": 1
+        }
+      ],
+      "icon": "tree",
+      "tint": "#C96F3B",
+      "provisional": true
+    },
+    {
+      "id": "tree_yew",
+      "name": "Yew",
+      "skill": "forestry",
+      "group": "Trees",
+      "level": 42,
+      "toolType": "hatchet",
+      "durability": 1975,
+      "hardness": 32,
+      "xp": 44.5,
+      "baseTicks": 4,
+      "drops": [
+        {
+          "item": "yew_log",
+          "qty": 1
+        }
+      ],
+      "icon": "tree",
+      "tint": "#7C8FC4",
+      "provisional": true
+    },
+    {
+      "id": "tree_ironwood",
+      "name": "Ironwood",
+      "skill": "forestry",
+      "group": "Trees",
+      "level": 54,
+      "toolType": "hatchet",
+      "durability": 2350,
+      "hardness": 40,
+      "xp": 54.5,
+      "baseTicks": 4,
+      "drops": [
+        {
+          "item": "ironwood_log",
+          "qty": 1
+        }
+      ],
+      "icon": "tree",
+      "tint": "#7E9079",
+      "provisional": true
+    },
+    {
+      "id": "tree_spiritwood",
+      "name": "Spiritwood",
+      "skill": "forestry",
+      "group": "Trees",
+      "level": 66,
+      "toolType": "hatchet",
+      "durability": 2700,
+      "hardness": 50,
+      "xp": 64.5,
+      "baseTicks": 4,
+      "drops": [
+        {
+          "item": "spiritwood_log",
+          "qty": 1
+        }
+      ],
+      "icon": "tree",
+      "tint": "#9D8DF1",
+      "provisional": true
+    },
+    {
+      "id": "tree_wyrmwood",
+      "name": "Wyrmwood",
+      "skill": "forestry",
+      "group": "Trees",
+      "level": 76,
+      "toolType": "hatchet",
+      "durability": 3025,
+      "hardness": 60,
+      "xp": 74.5,
+      "baseTicks": 4,
+      "drops": [
+        {
+          "item": "wyrmwood_log",
+          "qty": 1
+        }
+      ],
+      "icon": "tree",
+      "tint": "#D0654A",
+      "provisional": true
+    },
+    {
+      "id": "tree_starwood",
+      "name": "Elder Starwood",
+      "skill": "forestry",
+      "group": "Trees",
+      "level": 86,
+      "toolType": "hatchet",
+      "durability": 3325,
+      "hardness": 72,
+      "xp": 84,
+      "baseTicks": 4,
+      "drops": [
+        {
+          "item": "starwood_log",
+          "qty": 1
+        }
+      ],
+      "icon": "tree",
+      "tint": "#BFE3FF",
+      "provisional": true
+    },
+    {
+      "id": "tree_worldroot",
+      "name": "Abyssal Worldroot",
+      "skill": "forestry",
+      "group": "Trees",
+      "level": 95,
+      "toolType": "hatchet",
+      "durability": 3650,
+      "hardness": 90,
+      "xp": 95,
+      "baseTicks": 4,
+      "drops": [
+        {
+          "item": "worldroot_log",
+          "qty": 1
+        }
+      ],
+      "icon": "tree",
+      "tint": "#7A6FF0",
       "provisional": true
     }
   ]

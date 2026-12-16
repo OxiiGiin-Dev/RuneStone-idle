@@ -54,8 +54,22 @@ export function bestToolAt(c: Registry, type: string, lvl: number): ToolDef | nu
 export const statsOf = (t: ToolDef): ToolStats => ({ power: t.stats.power ?? 0, speed: t.stats.speed ?? 0, critChance: t.stats.critChance ?? 0, penetration: t.stats.penetration ?? 0, efficiency: t.stats.efficiency ?? 0, handling: t.stats.handling ?? 0 });
 
 export interface Climb { hours: number; byLevel: { level: number; resource: Id | null; tool: Id | null; xpPerHour: number }[]; stuckAt: number | null }
-/** Hours from level 1 to `goal` in a gathering skill: at every level the best resource and the best tool that level allows, with base stats and no bonuses. */
-export function climbHours(c: Registry, skill: Id, goal = c.rules.xp.maxLevel, xpMult = 1): Climb {
+export interface ClimbOptions {
+  goal?: number;
+  /** The tool used at a level (default: the best of the type the level allows, by base stats). */
+  toolAt?: (level: number, type: string) => ToolDef | null;
+  /** Working stats of a tool (default: its base stats). Pass toolStats(...) to include bonuses. */
+  statsFor?: (tool: ToolDef) => ToolStats;
+  /** XP multiplier (default 1). */
+  xpMult?: number;
+  /** Actions simulated per rate (default 4000). */
+  actions?: number;
+}
+/** Hours from level 1 to `goal` in a gathering skill: at every level the resource that gives the most XP/h with the tool used then. */
+export function climbHours(c: Registry, skill: Id, opt: ClimbOptions | number = {}, legacyMult = 1): Climb {
+  const o: ClimbOptions = typeof opt === 'number' ? { goal: opt, xpMult: legacyMult } : opt;
+  const goal = o.goal ?? c.rules.xp.maxLevel, xpMult = o.xpMult ?? 1, n = o.actions ?? 4000;
+  const toolAt = o.toolAt ?? ((L: number, type: string) => bestToolAt(c, type, L)), statsFor = o.statsFor ?? statsOf;
   const t = xpTable(c.rules.xp.maxVirtualLevel);
   const res = Object.values(c.resources).filter(r => r.skill === skill && !r.disabled);
   const g: GatheringRules = c.gatheringRules(skill);
@@ -65,9 +79,9 @@ export function climbHours(c: Registry, skill: Id, goal = c.rules.xp.maxLevel, x
     let best = { xp: 0, res: null as Id | null, tool: null as Id | null };
     for (const r of res) {
       if (r.level > L) continue;
-      const tool = r.toolType ? bestToolAt(c, r.toolType, L) : null;
+      const tool = r.toolType ? toolAt(L, r.toolType) : null;
       if (r.toolType && !tool) continue;
-      const xp = gatherRates(c, tool ? statsOf(tool) : bareHands(g), r, xpMult, 4000).xpPerHour;
+      const xp = gatherRates(c, tool ? statsFor(tool) : bareHands(g), r, xpMult, n).xpPerHour;
       if (xp > best.xp) best = { xp, res: r.id, tool: tool?.id ?? null };
     }
     byLevel.push({ level: L, resource: best.res, tool: best.tool, xpPerHour: best.xp });
@@ -76,3 +90,8 @@ export function climbHours(c: Registry, skill: Id, goal = c.rules.xp.maxLevel, x
   }
   return { hours, byLevel, stuckAt };
 }
+/** Hours between two levels of a finished climb. */
+export const climbSpan = (c: Registry, cl: Climb, from: number, to: number) => {
+  const t = xpTable(c.rules.xp.maxVirtualLevel);
+  return cl.byLevel.filter(b => b.level >= from && b.level < to).reduce((h, b) => h + (t[b.level + 1] - t[b.level]) / b.xpPerHour, 0);
+};

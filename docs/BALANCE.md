@@ -24,7 +24,13 @@ per skill: these keep the mechanics working. They are not set to slow optimized 
 
 ## Calculators
 
-- `bun run balance` (`tools/balance/gathering.ts`): every tool ladder against every resource (actions per unit,
+- `bun run balance` (`tools/balance/forestry.ts`): the Forestry V2 calculator. Hatchet and tree tables, production
+  (chops per log, logs/h, XP/h, GC/h) for every hatchet on every tree, option A (one log per chop) against option B
+  (several), 1→99 for six playstyles, the Forging chain, and checks: the 500 / 100 / five-chop reference, every tier
+  faster on every tree, the highest open tree always best for XP, tempering never replacing an upgrade, the casual band.
+  Its proposals (Heartwood Tempering, the Forester's Lodge, Felling Focus, future-buff allowances) are modelled as
+  modifiers through the engine and marked as proposals. `--content <dir>` runs it on files exported from the editor.
+- `bun run balance:gathering` (`tools/balance/gathering.ts`): every tool ladder against every resource (actions per unit,
   units per hour, XP per hour) and the estimated 1→99 hours per gathering skill. Its checks are structural (each tier
   at least as fast as the one below, playable skills can reach 99). Pace targets are added per skill when its numbers
   are approved.
@@ -32,5 +38,5 @@ per skill: these keep the mechanics working. They are not set to slow optimized 
 
 ## Provisional numbers
 
-Rows marked `"provisional": true` are first drafts (today: the ten hatchet tiers' stats, Ash's XP of 25, the
-hatchet Forging recipes). The game tags them; they are not final balance.
+Rows marked `"provisional": true` are first drafts awaiting approval: today every Forestry tree and hatchet and the
+hatchet Forging recipes (the Forestry V2 proposal). The game tags them; they are not final balance.

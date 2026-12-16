@@ -65,7 +65,7 @@ section('content validation');
     ['recipe quantity zero', p => { p.recipes.recipes[0].inputs[0].qty = 0; }, /qty: must be between/],
     ['self-feeding recipe', p => { p.recipes.recipes.push({ id: 'dup_bar', skill: 'forging', group: 'x', level: 1, inputs: [{ item: 'bronze_bar', qty: 1 }], outputs: [{ item: 'bronze_bar', qty: 2 }], xp: 1, ticks: 1 }); }, /endless loop/],
     ['circular crafting', p => { p.recipes.recipes.push({ id: 'log_to_bar', skill: 'forging', group: 'x', level: 1, inputs: [{ item: 'bronze_hatchet', qty: 1 }], outputs: [{ item: 'bronze_bar', qty: 1 }], xp: 1, ticks: 1 }); }, /circular crafting: .*bronze_bar.*bronze_hatchet.*bronze_bar|circular crafting: .*bronze_hatchet.*bronze_bar.*bronze_hatchet/],
-    ['playable recipe with no source', p => { p.skills.skills.find(s => s.id === 'forging')!.status = 'preview'; }, /nothing produces "bronze_bar"/],
+    ['playable recipe with no source', p => { p.skills.skills.find(s => s.id === 'forging')!.status = 'preview'; p.shops.exchange.stock = []; }, /nothing produces "bronze_bar"/],
     ['tool sold by the Exchange', p => { p.items.items.find(i => i.id === 'bronze_hatchet')!.buyable = true; p.shops.exchange.stock.push('bronze_hatchet'); }, /never sold by the Exchange/],
     ['shop costs per rank', p => { p.shops.shops[0].upgrades.push({ id: 'u1', name: 'U', desc: '', maxRank: 3, costs: [1, 2], modifiers: [{ key: 'power', value: 1 }] }); }, /needs exactly 3 costs/],
     ['unknown modifier key', p => { p.buffs.buffs.push({ id: 'b1', name: 'B', durationTicks: 10, modifiers: [{ key: 'luck' as never, value: 1 }] }); }, /"luck" is not a modifier key/],
@@ -119,6 +119,16 @@ section('gathering durability');
   eq(gatherAction(huge, ash, { ...g, carryover: 'full', maxUnitsPerAction: 1 }, 0, () => 0.9).units, 1, 'maxUnitsPerAction 1: one log per action however strong the tool');
   ok(gatherAction(huge, ash, { ...g, carryover: 'full', maxUnitsPerAction: 1 }, 0, () => 0.9).progress < 500, 'leftover progress at the cap stays below one unit (no backlog)');
   eq(gatherAction(huge, ash, { ...g, carryover: 'full', maxUnitsPerAction: 10 }, 0, () => 0.9).units, 5, 'maxUnitsPerAction 10: 2,600 progress makes 5 logs');
+  // option B: every whole unit the progress covers, remainder kept × Handling
+  const rem = { ...g, carryover: 'remainder' as const, maxUnitsPerAction: 25 };
+  const top = { ...bronze, power: 730, handling: 88 };
+  const r1 = gatherAction(top, ash, rem, 0, () => 0.9);
+  eq(r1.units, 1, 'remainder rule: Power 730 on Ash (500) completes one log');
+  near(r1.progress, 230 * 0.88, 1e-9, '…and keeps 88% of the 230 left over');
+  eq(gatherAction({ ...top, critChance: 100 }, ash, rem, 0, () => 0.5).units, 2, 'a crit (1,460 progress) completes two Ash logs in one chop');
+  eq(gatherAction({ ...bronze, power: 2600 }, ash, rem, 0, () => 0.9).units, 5, 'Power 2,600 completes five logs in one chop');
+  eq(gatherAction({ ...bronze, power: 2600 }, ash, { ...rem, maxUnitsPerAction: 3 }, 0, () => 0.9).units, 3, 'the per-chop safety cap still applies when set lower');
+  near(gatherAction({ ...bronze, power: 300 }, ash, rem, 0, () => 0.9).progress, 300, 1e-9, 'no completion: progress accumulates in full, Handling not applied');
   // efficiency
   eq(gatherAction({ ...big, efficiency: 100 }, ash, { ...g, chanceCapPct: 100 }, 0, () => 0.5).extra, 1, 'Efficiency 100% gives one extra unit per unit');
   // speed
@@ -131,7 +141,7 @@ section('gathering durability');
   run(C, s, 200);
   const logs = count(s, 'ash_log');
   ok(logs >= 10 && logs <= 11, '200 ticks with Bronze: 50 chops, 10 logs (11 if a 2% crit landed)', String(logs));
-  ok(s.skills.forestry === logs * 25, 'each log pays the resource\'s 25 XP', String(s.skills.forestry));
+  ok(s.skills.forestry === logs * C.resources.tree_ash.xp, 'each log pays the resource\'s XP', String(s.skills.forestry));
 }
 
 // ---------------------------------------------------------------- modifiers
@@ -150,6 +160,10 @@ section('modifiers and skill shops');
   eq(plain(toolStats(C, s, tool)).power, 120, 'shop ranks add Power (10 per rank)');
   ok(!buyUpgrade(C, s, 'test_edge').ok || s.runic.tokens === 4, 'third rank costs 3');
   ok(!buyUpgrade(C, s, 'test_edge').ok, 'cannot go past max rank');
+  // percentage Power multiplies the flat total
+  const pcC = buildRegistry((() => { const p = testPack(); p.buffs.buffs.push({ id: 'pct', name: 'Pct', durationTicks: 10, modifiers: [{ key: 'powerPct', value: 10 }] }); return p; })());
+  const sP = fresh(pcC); sP.buffs.push({ id: 'pct', ticks: 5 }); sP.shop.test_edge = 1;
+  near(plain(toolStats(pcC, sP, tool)).power, 121, 1e-9, 'powerPct 10 on Power 100 + 10 flat = 121');
   // pool and safety limits
   const pc = buildRegistry((() => { const p = testPack(); p.rules.modifiers.pools = { speed: 20 }; return p; })());
   const s2 = fresh(pc); s2.buffs.push({ id: 'test_haste', ticks: 50 });

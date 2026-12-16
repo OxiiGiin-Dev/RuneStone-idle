@@ -51,7 +51,15 @@ export function resolve(c: Registry, s: PlayerState, key: ModKey, skill: Id, bas
 export function toolStats(c: Registry, s: PlayerState, tool: ToolDef, skill: Id = tool.skill): Record<ToolStatKey, Resolved> {
   const mods = activeModifiers(c, s);
   const name = c.items[tool.id]?.name ?? tool.id;
-  return Object.fromEntries(TOOL_STAT_KEYS.map(k => [k, resolve(c, s, k, skill, tool.stats[k] ?? 0, name, mods)])) as Record<ToolStatKey, Resolved>;
+  const out = Object.fromEntries(TOOL_STAT_KEYS.map(k => [k, resolve(c, s, k, skill, tool.stats[k] ?? 0, name, mods)])) as Record<ToolStatKey, Resolved>;
+  // Percentage Power bonuses multiply the flat total (base + flat bonuses), then the safety range applies again.
+  const pct = resolve(c, s, 'powerPct', skill, 0, '', mods);
+  if (pct.value) {
+    const lim = c.rules.toolStats.power, before = out.power.value;
+    const v = Math.min(lim.max, Math.max(lim.min, before * (1 + pct.value / 100)));
+    out.power = { value: v, parts: [...out.power.parts, ...pct.parts.map(p => ({ source: `${p.source} (Power %)`, value: before * p.value / 100 }))] };
+  }
+  return out;
 }
 export const plain = (r: Record<ToolStatKey, Resolved>): ToolStats => Object.fromEntries(TOOL_STAT_KEYS.map(k => [k, r[k].value])) as unknown as ToolStats;
 

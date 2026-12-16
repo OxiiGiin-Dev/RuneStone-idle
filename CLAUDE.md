@@ -35,7 +35,7 @@ bun run build          # type-check + bundle the game into dist/index.html (what
 bun run editor         # build + serve the developer content editor on :5174 (dist-editor/, never published)
 bun run test           # engine tests, content format, generated docs, gathering calculator, art files
 bun run test:browser   # headless game and editor checks (needs PLAYWRIGHT_MODULE and CHROME_PATH)
-bun run balance        # the gathering balance tables
+bun run balance        # the Forestry V2 calculator (--content <dir> for editor exports); balance:gathering for every ladder
 bun run docs           # regenerate the content tables in docs/*.md
 bun run typecheck
 ```
@@ -76,8 +76,8 @@ Dependency direction: `content/schema` ← `content/validate, registry` ← `eng
 ## 5. Stage status
 
 See docs/ARCHITECTURE.md → "Rebuild stages". Today: the foundation, the editor and basic idle gathering and crafting
-are built; Forestry is a *preview* skill with one tree and ten provisional hatchet tiers; every other skill is
-*planned*.
+are built. Forestry and Forging are *preview* skills carrying the Forestry V2 proposal (ten trees, ten hatchets, hatchet
+recipes; all provisional until approved); every other skill is *planned*. Do not start Quarrying before Forestry is approved.
 
 ## 6. Things that have bitten before
 

@@ -217,7 +217,8 @@ export function validate(pack: ContentPack): Issue[] {
   if (!g) err('rules.json', 'gathering', 'defaults', 'missing');
   else {
     range('rules.json', 'gathering.defaults', 'critMultiplier', g.critMultiplier, 1, 100);
-    if (!['none', 'handling', 'full'].includes(g.carryover)) err('rules.json', 'gathering.defaults', 'carryover', 'must be none, handling or full');
+    if (!['none', 'handling', 'full', 'remainder'].includes(g.carryover)) err('rules.json', 'gathering.defaults', 'carryover', 'must be none, handling, full or remainder');
+    for (const [s, o] of Object.entries(R.gathering.skills ?? {})) if (o.carryover !== undefined && !['none', 'handling', 'full', 'remainder'].includes(o.carryover)) err('rules.json', `gathering.skills.${s}`, 'carryover', 'must be none, handling, full or remainder');
     range('rules.json', 'gathering.defaults', 'maxUnitsPerAction', g.maxUnitsPerAction, 1, 1000, true);
     range('rules.json', 'gathering.defaults', 'speedCapPct', g.speedCapPct, 0, 1000);
     range('rules.json', 'gathering.defaults', 'chanceCapPct', g.chanceCapPct, 0, 100);

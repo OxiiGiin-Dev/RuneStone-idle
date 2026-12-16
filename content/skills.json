@@ -191,7 +191,7 @@
       "icon": "hammer",
       "color": "#C7D0D9",
       "blurb": "Smelt bars and forge tools, weapons and armour.",
-      "status": "planned"
+      "status": "preview"
     },
     {
       "id": "artificing",

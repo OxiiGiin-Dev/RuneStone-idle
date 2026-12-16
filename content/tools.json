@@ -24,14 +24,13 @@
       "tier": 2,
       "requiredLevel": 10,
       "stats": {
-        "power": 160,
+        "power": 170,
         "speed": 1,
         "critChance": 2.5,
-        "penetration": 5,
+        "penetration": 8,
         "efficiency": 1,
         "handling": 54
       },
-      "starter": false,
       "provisional": true
     },
     {
@@ -41,14 +40,13 @@
       "tier": 3,
       "requiredLevel": 20,
       "stats": {
-        "power": 220,
+        "power": 245,
         "speed": 2,
         "critChance": 3,
-        "penetration": 10,
+        "penetration": 16,
         "efficiency": 2,
         "handling": 58
       },
-      "starter": false,
       "provisional": true
     },
     {
@@ -58,14 +56,13 @@
       "tier": 4,
       "requiredLevel": 30,
       "stats": {
-        "power": 280,
+        "power": 320,
         "speed": 3,
         "critChance": 3.5,
-        "penetration": 15,
+        "penetration": 24,
         "efficiency": 3,
         "handling": 62
       },
-      "starter": false,
       "provisional": true
     },
     {
@@ -75,14 +72,13 @@
       "tier": 5,
       "requiredLevel": 40,
       "stats": {
-        "power": 340,
+        "power": 395,
         "speed": 4,
         "critChance": 4,
-        "penetration": 20,
+        "penetration": 32,
         "efficiency": 4,
         "handling": 66
       },
-      "starter": false,
       "provisional": true
     },
     {
@@ -92,16 +88,15 @@
       "tier": 6,
       "requiredLevel": 50,
       "stats": {
-        "power": 400,
+        "power": 470,
         "speed": 5,
         "critChance": 4.5,
-        "penetration": 25,
+        "penetration": 40,
         "efficiency": 5,
         "handling": 70
       },
-      "enhancement": "tempering",
-      "starter": false,
-      "provisional": true
+      "provisional": true,
+      "enhancement": "tempering"
     },
     {
       "id": "runesteel_hatchet",
@@ -110,16 +105,15 @@
       "tier": 7,
       "requiredLevel": 60,
       "stats": {
-        "power": 460,
+        "power": 540,
         "speed": 6,
         "critChance": 5,
-        "penetration": 30,
+        "penetration": 50,
         "efficiency": 6,
         "handling": 74
       },
-      "enhancement": "tempering",
-      "starter": false,
-      "provisional": true
+      "provisional": true,
+      "enhancement": "tempering"
     },
     {
       "id": "aetherium_hatchet",
@@ -128,16 +122,15 @@
       "tier": 8,
       "requiredLevel": 70,
       "stats": {
-        "power": 520,
+        "power": 605,
         "speed": 7,
         "critChance": 5.5,
-        "penetration": 35,
+        "penetration": 60,
         "efficiency": 7,
         "handling": 78
       },
-      "enhancement": "tempering",
-      "starter": false,
-      "provisional": true
+      "provisional": true,
+      "enhancement": "tempering"
     },
     {
       "id": "sunforged_hatchet",
@@ -146,16 +139,15 @@
       "tier": 9,
       "requiredLevel": 80,
       "stats": {
-        "power": 580,
+        "power": 665,
         "speed": 8,
         "critChance": 6,
-        "penetration": 40,
+        "penetration": 72,
         "efficiency": 8,
         "handling": 82
       },
-      "enhancement": "tempering",
-      "starter": false,
-      "provisional": true
+      "provisional": true,
+      "enhancement": "tempering"
     },
     {
       "id": "aetherite_hatchet",
@@ -164,16 +156,15 @@
       "tier": 10,
       "requiredLevel": 90,
       "stats": {
-        "power": 640,
+        "power": 730,
         "speed": 10,
         "critChance": 7,
-        "penetration": 50,
+        "penetration": 90,
         "efficiency": 10,
         "handling": 88
       },
-      "enhancement": "tempering",
-      "starter": false,
-      "provisional": true
+      "provisional": true,
+      "enhancement": "tempering"
     }
   ]
 }

@@ -13,6 +13,114 @@
       "sellable": true
     },
     {
+      "id": "oak_log",
+      "name": "Oak Log",
+      "category": "log",
+      "icon": "log",
+      "tint": "#B08D57",
+      "tier": 2,
+      "value": 18,
+      "stackable": true,
+      "buyable": false,
+      "sellable": true
+    },
+    {
+      "id": "willow_log",
+      "name": "Willow Log",
+      "category": "log",
+      "icon": "log",
+      "tint": "#A7B97C",
+      "tier": 3,
+      "value": 40,
+      "stackable": true,
+      "buyable": false,
+      "sellable": true
+    },
+    {
+      "id": "maple_log",
+      "name": "Maple Log",
+      "category": "log",
+      "icon": "log",
+      "tint": "#C96F3B",
+      "tier": 3,
+      "value": 60,
+      "stackable": true,
+      "buyable": false,
+      "sellable": true
+    },
+    {
+      "id": "yew_log",
+      "name": "Yew Log",
+      "category": "log",
+      "icon": "log",
+      "tint": "#7C8FC4",
+      "tier": 4,
+      "value": 85,
+      "stackable": true,
+      "buyable": false,
+      "sellable": true
+    },
+    {
+      "id": "ironwood_log",
+      "name": "Ironwood Log",
+      "category": "log",
+      "icon": "log",
+      "tint": "#7E9079",
+      "tier": 5,
+      "value": 190,
+      "stackable": true,
+      "buyable": false,
+      "sellable": true
+    },
+    {
+      "id": "spiritwood_log",
+      "name": "Spiritwood Log",
+      "category": "log",
+      "icon": "log",
+      "tint": "#9D8DF1",
+      "tier": 6,
+      "value": 270,
+      "stackable": true,
+      "buyable": false,
+      "sellable": true
+    },
+    {
+      "id": "wyrmwood_log",
+      "name": "Wyrmwood Log",
+      "category": "log",
+      "icon": "log",
+      "tint": "#D0654A",
+      "tier": 7,
+      "value": 360,
+      "stackable": true,
+      "buyable": false,
+      "sellable": true
+    },
+    {
+      "id": "starwood_log",
+      "name": "Elder Starwood Log",
+      "category": "log",
+      "icon": "log",
+      "tint": "#BFE3FF",
+      "tier": 8,
+      "value": 620,
+      "stackable": true,
+      "buyable": false,
+      "sellable": true
+    },
+    {
+      "id": "worldroot_log",
+      "name": "Abyssal Worldroot Log",
+      "category": "log",
+      "icon": "log",
+      "tint": "#7A6FF0",
+      "tier": 8,
+      "value": 800,
+      "stackable": true,
+      "buyable": false,
+      "sellable": true
+    },
+    {
       "id": "bronze_bar",
       "name": "Bronze Bar",
       "category": "bar",
@@ -21,19 +129,7 @@
       "tier": 1,
       "value": 12,
       "stackable": true,
-      "buyable": false,
-      "sellable": true
-    },
-    {
-      "id": "bronze_hatchet",
-      "name": "Bronze Hatchet",
-      "category": "tool",
-      "icon": "axe",
-      "tint": "#B87333",
-      "tier": 1,
-      "value": 12,
-      "stackable": true,
-      "buyable": false,
+      "buyable": true,
       "sellable": true
     },
     {
@@ -44,6 +140,114 @@
       "tint": "#9AA3AD",
       "tier": 2,
       "value": 23,
+      "stackable": true,
+      "buyable": true,
+      "sellable": true
+    },
+    {
+      "id": "steel_bar",
+      "name": "Steel Bar",
+      "category": "bar",
+      "icon": "bar",
+      "tint": "#D5DCE4",
+      "tier": 3,
+      "value": 55,
+      "stackable": true,
+      "buyable": true,
+      "sellable": true
+    },
+    {
+      "id": "mithryl_bar",
+      "name": "Mithryl Bar",
+      "category": "bar",
+      "icon": "bar",
+      "tint": "#6FA8DC",
+      "tier": 4,
+      "value": 137,
+      "stackable": true,
+      "buyable": true,
+      "sellable": true
+    },
+    {
+      "id": "adamantite_bar",
+      "name": "Adamantite Bar",
+      "category": "bar",
+      "icon": "bar",
+      "tint": "#5E9E6B",
+      "tier": 5,
+      "value": 201,
+      "stackable": true,
+      "buyable": true,
+      "sellable": true
+    },
+    {
+      "id": "cobalt_bar",
+      "name": "Cobalt Bar",
+      "category": "bar",
+      "icon": "bar",
+      "tint": "#4C7DF0",
+      "tier": 6,
+      "value": 349,
+      "stackable": true,
+      "buyable": true,
+      "sellable": true
+    },
+    {
+      "id": "runesteel_bar",
+      "name": "Runesteel Bar",
+      "category": "bar",
+      "icon": "bar",
+      "tint": "#38BDF8",
+      "tier": 7,
+      "value": 445,
+      "stackable": true,
+      "buyable": true,
+      "sellable": true
+    },
+    {
+      "id": "aetherium_bar",
+      "name": "Aetherium Bar",
+      "category": "bar",
+      "icon": "bar",
+      "tint": "#7FE3C4",
+      "tier": 8,
+      "value": 540,
+      "stackable": true,
+      "buyable": true,
+      "sellable": true
+    },
+    {
+      "id": "sunforged_bar",
+      "name": "Sunforged Ingot",
+      "category": "bar",
+      "icon": "bar",
+      "tint": "#F5B942",
+      "tier": 8,
+      "value": 869,
+      "stackable": true,
+      "buyable": true,
+      "sellable": true
+    },
+    {
+      "id": "aetherite_bar",
+      "name": "Abyssal Aetherite Bar",
+      "category": "bar",
+      "icon": "bar",
+      "tint": "#7A6FF0",
+      "tier": 8,
+      "value": 1081,
+      "stackable": true,
+      "buyable": true,
+      "sellable": true
+    },
+    {
+      "id": "bronze_hatchet",
+      "name": "Bronze Hatchet",
+      "category": "tool",
+      "icon": "axe",
+      "tint": "#B87333",
+      "tier": 1,
+      "value": 12,
       "stackable": true,
       "buyable": false,
       "sellable": true
@@ -61,18 +265,6 @@
       "sellable": true
     },
     {
-      "id": "steel_bar",
-      "name": "Steel Bar",
-      "category": "bar",
-      "icon": "bar",
-      "tint": "#D5DCE4",
-      "tier": 3,
-      "value": 55,
-      "stackable": true,
-      "buyable": false,
-      "sellable": true
-    },
-    {
       "id": "steel_hatchet",
       "name": "Steel Hatchet",
       "category": "tool",
@@ -80,18 +272,6 @@
       "tint": "#D5DCE4",
       "tier": 3,
       "value": 58,
-      "stackable": true,
-      "buyable": false,
-      "sellable": true
-    },
-    {
-      "id": "mithryl_bar",
-      "name": "Mithryl Bar",
-      "category": "bar",
-      "icon": "bar",
-      "tint": "#6FA8DC",
-      "tier": 4,
-      "value": 137,
       "stackable": true,
       "buyable": false,
       "sellable": true
@@ -109,18 +289,6 @@
       "sellable": true
     },
     {
-      "id": "adamantite_bar",
-      "name": "Adamantite Bar",
-      "category": "bar",
-      "icon": "bar",
-      "tint": "#5E9E6B",
-      "tier": 5,
-      "value": 201,
-      "stackable": true,
-      "buyable": false,
-      "sellable": true
-    },
-    {
       "id": "adamantite_hatchet",
       "name": "Adamantite Hatchet",
       "category": "tool",
@@ -128,18 +296,6 @@
       "tint": "#5E9E6B",
       "tier": 5,
       "value": 213,
-      "stackable": true,
-      "buyable": false,
-      "sellable": true
-    },
-    {
-      "id": "cobalt_bar",
-      "name": "Cobalt Bar",
-      "category": "bar",
-      "icon": "bar",
-      "tint": "#4C7DF0",
-      "tier": 6,
-      "value": 349,
       "stackable": true,
       "buyable": false,
       "sellable": true
@@ -157,18 +313,6 @@
       "sellable": true
     },
     {
-      "id": "runesteel_bar",
-      "name": "Runesteel Bar",
-      "category": "bar",
-      "icon": "bar",
-      "tint": "#38BDF8",
-      "tier": 7,
-      "value": 445,
-      "stackable": true,
-      "buyable": false,
-      "sellable": true
-    },
-    {
       "id": "runesteel_hatchet",
       "name": "Runesteel Hatchet",
       "category": "tool",
@@ -176,18 +320,6 @@
       "tint": "#38BDF8",
       "tier": 7,
       "value": 471,
-      "stackable": true,
-      "buyable": false,
-      "sellable": true
-    },
-    {
-      "id": "aetherium_bar",
-      "name": "Aetherium Bar",
-      "category": "bar",
-      "icon": "bar",
-      "tint": "#7FE3C4",
-      "tier": 8,
-      "value": 540,
       "stackable": true,
       "buyable": false,
       "sellable": true
@@ -205,18 +337,6 @@
       "sellable": true
     },
     {
-      "id": "sunforged_bar",
-      "name": "Sunforged Ingot",
-      "category": "bar",
-      "icon": "bar",
-      "tint": "#F5B942",
-      "tier": 8,
-      "value": 869,
-      "stackable": true,
-      "buyable": false,
-      "sellable": true
-    },
-    {
       "id": "sunforged_hatchet",
       "name": "Sunforged Hatchet",
       "category": "tool",
@@ -224,18 +344,6 @@
       "tint": "#F5B942",
       "tier": 8,
       "value": 921,
-      "stackable": true,
-      "buyable": false,
-      "sellable": true
-    },
-    {
-      "id": "aetherite_bar",
-      "name": "Abyssal Aetherite Bar",
-      "category": "bar",
-      "icon": "bar",
-      "tint": "#7A6FF0",
-      "tier": 8,
-      "value": 1081,
       "stackable": true,
       "buyable": false,
       "sellable": true

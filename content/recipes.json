@@ -3,7 +3,7 @@
     {
       "id": "forge_bronze_hatchet",
       "skill": "forging",
-      "group": "Tools",
+      "group": "Hatchets",
       "station": "anvil",
       "level": 2,
       "inputs": [
@@ -18,14 +18,14 @@
           "qty": 1
         }
       ],
-      "xp": 0,
+      "xp": 12.5,
       "ticks": 4,
       "provisional": true
     },
     {
       "id": "forge_iron_hatchet",
       "skill": "forging",
-      "group": "Tools",
+      "group": "Hatchets",
       "station": "anvil",
       "level": 13,
       "inputs": [
@@ -40,14 +40,14 @@
           "qty": 1
         }
       ],
-      "xp": 0,
+      "xp": 25,
       "ticks": 4,
       "provisional": true
     },
     {
       "id": "forge_steel_hatchet",
       "skill": "forging",
-      "group": "Tools",
+      "group": "Hatchets",
       "station": "anvil",
       "level": 23,
       "inputs": [
@@ -62,14 +62,14 @@
           "qty": 1
         }
       ],
-      "xp": 0,
+      "xp": 37.5,
       "ticks": 4,
       "provisional": true
     },
     {
       "id": "forge_mithryl_hatchet",
       "skill": "forging",
-      "group": "Tools",
+      "group": "Hatchets",
       "station": "anvil",
       "level": 35,
       "inputs": [
@@ -84,14 +84,14 @@
           "qty": 1
         }
       ],
-      "xp": 0,
+      "xp": 50,
       "ticks": 4,
       "provisional": true
     },
     {
       "id": "forge_adamantite_hatchet",
       "skill": "forging",
-      "group": "Tools",
+      "group": "Hatchets",
       "station": "anvil",
       "level": 45,
       "inputs": [
@@ -106,14 +106,14 @@
           "qty": 1
         }
       ],
-      "xp": 0,
+      "xp": 62.5,
       "ticks": 4,
       "provisional": true
     },
     {
       "id": "forge_cobalt_hatchet",
       "skill": "forging",
-      "group": "Tools",
+      "group": "Hatchets",
       "station": "anvil",
       "level": 55,
       "inputs": [
@@ -128,14 +128,14 @@
           "qty": 1
         }
       ],
-      "xp": 0,
+      "xp": 75,
       "ticks": 4,
       "provisional": true
     },
     {
       "id": "forge_runesteel_hatchet",
       "skill": "forging",
-      "group": "Tools",
+      "group": "Hatchets",
       "station": "anvil",
       "level": 65,
       "inputs": [
@@ -150,14 +150,14 @@
           "qty": 1
         }
       ],
-      "xp": 0,
+      "xp": 88,
       "ticks": 4,
       "provisional": true
     },
     {
       "id": "forge_aetherium_hatchet",
       "skill": "forging",
-      "group": "Tools",
+      "group": "Hatchets",
       "station": "anvil",
       "level": 79,
       "inputs": [
@@ -172,14 +172,14 @@
           "qty": 1
         }
       ],
-      "xp": 0,
+      "xp": 100,
       "ticks": 4,
       "provisional": true
     },
     {
       "id": "forge_sunforged_hatchet",
       "skill": "forging",
-      "group": "Tools",
+      "group": "Hatchets",
       "station": "anvil",
       "level": 89,
       "inputs": [
@@ -194,14 +194,14 @@
           "qty": 1
         }
       ],
-      "xp": 0,
+      "xp": 135,
       "ticks": 4,
       "provisional": true
     },
     {
       "id": "forge_aetherite_hatchet",
       "skill": "forging",
-      "group": "Tools",
+      "group": "Hatchets",
       "station": "anvil",
       "level": 96,
       "inputs": [
@@ -216,7 +216,7 @@
           "qty": 1
         }
       ],
-      "xp": 0,
+      "xp": 160,
       "ticks": 4,
       "provisional": true
     }

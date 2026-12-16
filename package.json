@@ -10,9 +10,9 @@
     "preview": "bun tools/serve.ts",
     "typecheck": "tsc -p .",
     "editor": "bun tools/editor.ts",
-    "test": "bun tools/test/engine.ts && bun tools/test/content-format.ts && bun tools/docs.ts --check && bun tools/balance/gathering.ts --quiet && bun tools/test/art.ts",
+    "test": "bun tools/test/engine.ts && bun tools/test/content-format.ts && bun tools/docs.ts --check && bun tools/balance/gathering.ts --quiet && bun tools/balance/forestry.ts --quiet && bun tools/test/art.ts",
     "test:browser": "bun tools/build.ts && bun tools/browser-tests.ts",
-    "balance": "bun tools/balance/gathering.ts",
+    "balance": "bun tools/balance/forestry.ts", "balance:gathering": "bun tools/balance/gathering.ts",
     "docs": "bun tools/docs.ts"
   },
   "devDependencies": {

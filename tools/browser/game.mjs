@@ -18,7 +18,7 @@ async function withStorage(p, fn, arg) { await p.goto(new globalThis.URL('manife
   await p.keyboard.press('Escape');
   ok(await p.evaluate(() => document.querySelector('#modal').hidden), 'Escape closes the dialog');
   ok(await p.locator('#side .sk').count() >= 29, 'the sidebar lists all 29 skills');
-  ok(await p.locator('#side .sk.soon').count() === 28, '28 skills are marked planned (Forestry is the preview)');
+  ok(await p.locator('#side .sk.soon').count() === 27, '27 skills are marked planned (Forestry and Forging are previews)');
   // start Ash, run ticks through the test hook, save and reload
   await p.click('[data-act="gather"]');
   await p.evaluate(() => window.__rs.tick(400));

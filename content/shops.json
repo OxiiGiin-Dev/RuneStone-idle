@@ -51,6 +51,17 @@
     }
   ],
   "exchange": {
-    "stock": []
+    "stock": [
+      "bronze_bar",
+      "iron_bar",
+      "steel_bar",
+      "mithryl_bar",
+      "adamantite_bar",
+      "cobalt_bar",
+      "runesteel_bar",
+      "aetherium_bar",
+      "sunforged_bar",
+      "aetherite_bar"
+    ]
   }
 }

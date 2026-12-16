@@ -4,7 +4,8 @@
  *   progress per action = Power × 100 / (100 + max(0, Hardness − Penetration))
  *                         × critMultiplier on a crit (Crit Chance %)
  *   a unit completes when progress reaches the resource's durability
- *   excess progress: lost (carryover "none"), kept × Handling % ("handling"), or kept whole ("full")
+ *   excess progress: lost ("none"); kept × Handling % after each unit ("handling"); kept whole ("full");
+ *     or ("remainder") every whole unit the action's progress covers completes, and what is left over is kept × Handling %
  *   at most maxUnitsPerAction units per action; Efficiency % rolls once per unit for one extra
  *   an action happens every baseTicks ÷ (1 + Speed/100) ticks (Speed capped by speedCapPct)
  *
@@ -29,7 +30,12 @@ export function gatherAction(stats: ToolStats, res: ResourceDef, g: GatheringRul
   const crit = roll() < chance(stats.critChance, g);
   if (crit) gain *= g.critMultiplier;
   let p = progress + gain, units = 0;
-  while (p >= res.durability && units < g.maxUnitsPerAction) {
+  if (g.carryover === 'remainder') {
+    units = Math.min(Math.floor(p / res.durability), g.maxUnitsPerAction);
+    p -= units * res.durability;
+    if (units) p *= Math.min(100, Math.max(0, stats.handling)) / 100;
+  }
+  else while (p >= res.durability && units < g.maxUnitsPerAction) {
     units++;
     p -= res.durability;
     if (g.carryover === 'none') p = 0;

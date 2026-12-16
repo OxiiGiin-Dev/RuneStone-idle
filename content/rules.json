@@ -54,7 +54,9 @@
     },
     "skills": {
       "forestry": {
-        "toolType": "hatchet"
+        "toolType": "hatchet",
+        "carryover": "remainder",
+        "maxUnitsPerAction": 25
       }
     }
   },

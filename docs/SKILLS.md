@@ -14,7 +14,7 @@ not playable). Category order in the file is the sidebar order. Ids are save key
 | Gathering | Beastcraft | `beastcraft` | Hunter | planned |
 | Gathering | Leyweaving | `leyweaving` | Divination | planned |
 | Gathering | Relic Lore | `relicLore` | Archaeology | planned |
-| Artisan | Forging | `forging` | Smithing | planned |
+| Artisan | Forging | `forging` | Smithing | preview |
 | Artisan | Artificing | `artificing` | Crafting | planned |
 | Artisan | Bowcraft | `bowcraft` | Fletching | planned |
 | Artisan | Pyromancy | `pyromancy` | Firemaking | planned |

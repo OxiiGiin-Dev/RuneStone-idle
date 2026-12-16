@@ -120,9 +120,9 @@ export interface RecipeDef {
 export interface RecipesFile { recipes: RecipeDef[]; stations: StationDef[] }
 
 // ---------------------------------------------------------------- modifiers, buffs, shops
-/** A modifier key: a tool stat ('power', 'speed'…), or 'xpPct'. Scoped to one skill when `skill` is set. */
-export type ModKey = ToolStatKey | 'xpPct';
-export const MOD_KEYS: ModKey[] = [...TOOL_STAT_KEYS, 'xpPct'];
+/** A modifier key: a tool stat ('power', 'speed'…, flat points), 'powerPct' (Power × (1 + Σ/100)), or 'xpPct'. Scoped to one skill when `skill` is set. */
+export type ModKey = ToolStatKey | 'powerPct' | 'xpPct';
+export const MOD_KEYS: ModKey[] = [...TOOL_STAT_KEYS, 'powerPct', 'xpPct'];
 export interface ModifierDef { key: ModKey; value: number; skill?: Id }
 export interface BuffDef { id: Id; name: string; durationTicks: number; modifiers: ModifierDef[]; /** buffs in one group do not stack: the newest replaces the old */ group?: Id }
 export interface FamiliarDef { id: Id; name: string; level: number; durationTicks: number; modifiers: ModifierDef[] }
@@ -160,7 +160,8 @@ export interface MonsterDef {
 }
 
 // ---------------------------------------------------------------- rules
-export type Carryover = 'none' | 'handling' | 'full';
+/** See src/engine/gathering.ts and docs/GATHERING.md. */
+export type Carryover = 'none' | 'handling' | 'full' | 'remainder';
 export interface GatheringRules {
   critMultiplier: number;
   carryover: Carryover;
