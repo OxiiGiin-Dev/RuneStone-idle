@@ -82,8 +82,9 @@ export function seizeFrenzy(s: PlayerState): boolean {
 export const fishingNow = (s: PlayerState) => s.activity?.kind === 'skill' && isCast(ACTIONS[s.activity.actionId]);
 
 /** Hourly preview of a spot, unattended (Frenzies not seized): the same expected-value formulas the balance calculator uses. */
-export function anglingRates(s: PlayerState, def: ActionDefinition, mods: Mods) {
-  const spot = SPOT[def.id], tool = toolFor(s, def) ?? spot.tool, am = anglingMods(s, def, mods), c = catches(lvl(s, 'angling'), spot, tool, am), bait = baitOf(s);
+/** `active`: every Feeding Frenzy seized the moment it appears (the balance tools' active play); the in-game preview is always unattended. */
+export function anglingRates(s: PlayerState, def: ActionDefinition, mods: Mods, active = false) {
+  const spot = SPOT[def.id], tool = toolFor(s, def) ?? spot.tool, am = anglingMods(s, def, mods), c = catches(lvl(s, 'angling'), spot, tool, am, active), bait = baitOf(s);
   const share = xpFactor(s, 'angling', mods);
   const extra = (def.toolSlot ? 0 : 0) + (am.extraPct + (bait?.extraPct ?? 0) * (1 + am.baitPotencyPct / 100)) / 100;
   const hauls = (c.own + c.by) * (1 + extra) * am.xpMult, landed = c.own + c.by;

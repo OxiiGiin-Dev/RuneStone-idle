@@ -16,7 +16,7 @@ Rolled once per **free** cast with chance 1/30 × (1 + Brass Astrolabe + cape + 
 Never rolled while one is open or running; never saved; an unseized one lapses (so offline play, which never seizes, is exactly the unattended rate).
 
 ## Tackle Rigging
-One rig slot. Rigs are reusable and swappable; the next tier consumes the one below (craft from the vault). Tool gating: tier I from tool level 30, II from 54, III from 72.
+One rig slot. Rigs are reusable and swappable; the next tier consumes the one below from the vault, so an equipped rig is taken off the belt first (`unequipRig`, a click on the rig cell). Tool gating: tier I from tool level 30, II from 54, III from 72.
 
 | Family | I | II | III |
 | --- | --- | --- | --- |
@@ -30,3 +30,22 @@ Spare Tide Pearls grind one way into 5 Pearl Fragments (Artificing 60). Tide Pea
 
 ## Skillcape of Angling
 +50% Frenzy frequency and +5% extra fish (replaces the old speed / double / free-bait perks). Angling has no 25/50/75 milestones; the Guild replaces them.
+
+## Progression (live engine, `tools/balance/angling-progress.ts`, 16 Dec 2026)
+
+No milestones, XP not retuned. Hours 1 to 99, best spot at every level:
+
+| Profile | 1→99 | XP/h at 99 |
+| --- | --- | --- |
+| Casual idle, no rigs | 490 h | 31.6k |
+| Casual idle, Steady rig earned as Tide Pearls come | 446 h | 35.6k |
+| Geared idle (half the Guild, natural Steady rig) | 337 h | 47.8k |
+| Fully optimized idle (Sanctum 5, Haste, full Guild, Steady III, Pearl Lure) | 132 h | 121.5k |
+| Fully optimized active (every Frenzy seized) | 112 h | 150.5k |
+| Optimized active + Brass Astrolabe | 103 h | 160.5k |
+
+Without the rig and the lure the calculator's strongest idle is 164 h, level with Quarrying (166 h). The 99-only cape perks are not in these rows.
+
+## Collection Log
+
+The 11 Prize catches are Collection Log entries, so they count toward the Trimmed Completionist Cape's log requirement (already-earned capes are unaffected). Tide Pearl: 300 GC nominal value, `noSell`, not buyable (a value of 1 made the Pearl Fragment grind an Exchange flip).
